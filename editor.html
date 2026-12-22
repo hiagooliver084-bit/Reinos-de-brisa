@@ -135,7 +135,8 @@ function normalizarAjustes(a){
     chefes:Array.isArray(a.chefes)?a.chefes:clone((padrao&&padrao.chefes)||[]),
     monstros:a.monstros||{},itens:a.itens||{},
     itensNovos:Array.isArray(a.itensNovos)?a.itensNovos:[],
-    mapa:Array.isArray(a.mapa)?a.mapa:[],sprites:a.sprites||{}};
+    mapa:Array.isArray(a.mapa)?a.mapa:[],sprites:a.sprites||{},
+    bibliotecaSprites:(a.bibliotecaSprites&&typeof a.bibliotecaSprites==='object')?a.bibliotecaSprites:{folhas:[],recortes:[]}};
 }
 function catalogo(){return projeto.catalogo||{itens:[],monstros:[],mapas:[],areas:[],cidades:[],npcs:[]};}
 function itemPorId(id){return catalogo().itens.find(i=>i.id===id);}
@@ -630,6 +631,320 @@ function renderFormItem(novo){
 }
 
 /* ---------- Sprites (enviar PNG) ---------- */
+
+/* ---------- Folha de sprites do Oliver (recortar e atribuir) ---------- */
+const FOLHA_PADRAO={id:"folha-oliver",nome:"Minha folha — monstros, personagens e itens",origem:"padrao",largura:2048,altura:2048};
+const folhaEd={folhaId:"folha-oliver",zoom:1,bloco:64,ox:0,oy:0,grade:true,encaixar:true,
+  sel:null,img:null,imgFolhaId:"",urlPadrao:"",carregando:false};
+function bibliotecaSprites(){
+  if(!ajustes.bibliotecaSprites||typeof ajustes.bibliotecaSprites!=="object")
+    ajustes.bibliotecaSprites={folhas:[],recortes:[]};
+  if(!Array.isArray(ajustes.bibliotecaSprites.folhas))ajustes.bibliotecaSprites.folhas=[];
+  if(!Array.isArray(ajustes.bibliotecaSprites.recortes))ajustes.bibliotecaSprites.recortes=[];
+  return ajustes.bibliotecaSprites;
+}
+function folhasDisponiveis(){
+  const bib=bibliotecaSprites();
+  const lista=[FOLHA_PADRAO];
+  bib.folhas.forEach(f=>{if(f.id!==FOLHA_PADRAO.id)lista.push(f);});
+  return lista;
+}
+function folhaAtual(){
+  return folhasDisponiveis().find(f=>f.id===folhaEd.folhaId)||FOLHA_PADRAO;
+}
+function garantirFolhaNaBiblioteca(folha){
+  const bib=bibliotecaSprites();
+  if(!bib.folhas.some(f=>f.id===folha.id))
+    bib.folhas.push({id:folha.id,nome:folha.nome,origem:folha.origem,
+      largura:folha.largura||0,altura:folha.altura||0,
+      ...(folha.origem==="envio"&&folha.dataUrl?{dataUrl:folha.dataUrl}:{})});
+}
+async function carregarImagemFolha(){
+  const folha=folhaAtual();
+  if(folhaEd.img&&folhaEd.imgFolhaId===folha.id)return folhaEd.img;
+  if(folhaEd.carregando)return null;
+  folhaEd.carregando=true;
+  try{
+    let src=folha.dataUrl||"";
+    if(!src&&folha.origem==="padrao"){
+      if(folhaEd.urlPadrao)src=folhaEd.urlPadrao;
+      else if(noServidor&&token){
+        const r=await fetch("/api/admin/folha-padrao",{headers:{"X-Admin-Token":token}});
+        if(!r.ok)throw new Error("folha");
+        folhaEd.urlPadrao=URL.createObjectURL(await r.blob());
+        src=folhaEd.urlPadrao;
+      }else src="assets/folha-oliver-v1.png";
+    }
+    const img=await new Promise((ok,erro)=>{
+      const i=new Image();i.onload=()=>ok(i);i.onerror=erro;i.src=src;});
+    folhaEd.img=img;folhaEd.imgFolhaId=folha.id;
+    folha.largura=img.naturalWidth;folha.altura=img.naturalHeight;
+    return img;
+  }catch(e){
+    status("<b>Não consegui carregar a folha.</b> Confira o token do servidor e abra a aba Sprites de novo.");
+    return null;
+  }finally{folhaEd.carregando=false;}
+}
+function desenharFolha(){
+  const cv=$("folhaCanvas");if(!cv||!folhaEd.img)return;
+  const img=folhaEd.img;
+  const larguraBase=Math.min(cv.parentElement.clientWidth||640,900);
+  const escala=(larguraBase/img.naturalWidth)*folhaEd.zoom;
+  cv.width=Math.max(200,Math.round(img.naturalWidth*escala));
+  cv.height=Math.max(200,Math.round(img.naturalHeight*escala));
+  cv.style.width=cv.width+"px";cv.style.height=cv.height+"px";
+  const ctx=cv.getContext("2d");ctx.imageSmoothingEnabled=false;
+  ctx.fillStyle="#222";ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.drawImage(img,0,0,cv.width,cv.height);
+  if(folhaEd.grade&&folhaEd.bloco>0){
+    ctx.strokeStyle="rgba(255,217,119,.45)";ctx.lineWidth=1;
+    for(let x=folhaEd.ox;x<=img.naturalWidth;x+=folhaEd.bloco){
+      ctx.beginPath();ctx.moveTo(x*escala+.5,0);ctx.lineTo(x*escala+.5,cv.height);ctx.stroke();}
+    for(let y=folhaEd.oy;y<=img.naturalHeight;y+=folhaEd.bloco){
+      ctx.beginPath();ctx.moveTo(0,y*escala+.5);ctx.lineTo(cv.width,y*escala+.5);ctx.stroke();}
+  }
+  if(folhaEd.sel){
+    const s=folhaEd.sel;
+    ctx.strokeStyle="#7ed957";ctx.lineWidth=3;
+    ctx.strokeRect(s.x*escala,s.y*escala,s.w*escala,s.h*escala);
+    ctx.fillStyle="rgba(126,217,87,.18)";
+    ctx.fillRect(s.x*escala,s.y*escala,s.w*escala,s.h*escala);
+  }
+  const info=$("folhaInfo");
+  if(info)info.innerHTML="<b>"+esc(folhaAtual().nome)+"</b> · "+img.naturalWidth+"×"+img.naturalHeight+
+    " px · zoom "+Math.round(folhaEd.zoom*100)+"%"+
+    (folhaEd.sel?" · recorte <b>x "+folhaEd.sel.x+", y "+folhaEd.sel.y+", "+
+      folhaEd.sel.w+"×"+folhaEd.sel.h+"</b>":" · toque/clique num desenho para selecionar");
+  desenharPreviaRecorte();
+}
+function recorteDataUrl(sel){
+  if(!folhaEd.img||!sel)return "";
+  const c=document.createElement("canvas");c.width=sel.w;c.height=sel.h;
+  c.getContext("2d").drawImage(folhaEd.img,sel.x,sel.y,sel.w,sel.h,0,0,sel.w,sel.h);
+  return c.toDataURL("image/png");
+}
+function desenharPreviaRecorte(){
+  const pv=$("folhaPrevia");if(!pv)return;
+  if(!folhaEd.sel||!folhaEd.img){pv.innerHTML='<span class="ajuda">Nenhum recorte selecionado ainda.</span>';return;}
+  pv.innerHTML='<img alt="Prévia do recorte" style="width:128px;height:128px;object-fit:contain;image-rendering:pixelated;border:2px solid #57432a;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0 0/16px 16px"> '+
+    '<span class="ajuda">'+folhaEd.sel.w+"×"+folhaEd.sel.h+" px — dê um nome e aperte <b>Salvar recorte</b>, ou atribua direto abaixo.</span>";
+  pv.querySelector("img").src=recorteDataUrl(folhaEd.sel);
+}
+function baixarDataUrl(dataUrl,nome){
+  const a=document.createElement("a");a.href=dataUrl;a.download=nome;
+  document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),400);
+}
+function folhaHtmlSecao(){
+  const bib=bibliotecaSprites();
+  const folhas=folhasDisponiveis();
+  return `<h3>🎨 Minha folha de sprites — recortar e usar</h3>
+  <p class="ajuda">Sua folha guardada está aqui, Oliver. <b>Toque/clique</b> num desenho para selecionar o bloco, ou <b>arraste</b> para selecionar maior. Ajuste o <b>tamanho do bloco</b> e o <b>deslocamento</b> até a grade encaixar nos desenhos. Salve o recorte com nome na biblioteca e atribua a um monstro, item, personagem, NPC ou bloco — nada entra no jogo sozinho: só o que você atribuir e publicar. Você também pode <b>baixar a folha/recorte em PNG</b> para modificar fora e <b>enviar outra folha</b> modificada.</p>
+  <div class="controles">
+    <label class="campo grow">Folha<select id="folhaEscolha">
+      ${folhas.map(f=>`<option value="${esc(f.id)}" ${f.id===folhaEd.folhaId?"selected":""}>${esc(f.nome)}</option>`).join("")}
+    </select></label>
+    <label class="campo">Enviar outra folha PNG<input id="folhaEnviar" type="file" accept="image/png"></label>
+    <button type="button" id="folhaBaixar">⬇ Baixar folha PNG</button>
+    ${folhaAtual().origem==="envio"?'<button type="button" id="folhaExcluir" class="perigo">Excluir esta folha</button>':""}
+  </div>
+  <div class="controles">
+    <label class="campo">Tamanho do bloco (px)<input id="folhaBloco" type="number" min="8" max="512" step="1" value="${folhaEd.bloco}"></label>
+    <label class="campo">Deslocamento X<input id="folhaOx" type="number" min="-512" max="512" value="${folhaEd.ox}"></label>
+    <label class="campo">Deslocamento Y<input id="folhaOy" type="number" min="-512" max="512" value="${folhaEd.oy}"></label>
+    <button type="button" id="folhaZoomMenos">− Zoom</button>
+    <button type="button" id="folhaZoomMais">+ Zoom</button>
+    <label class="check"><input id="folhaGrade" type="checkbox" ${folhaEd.grade?"checked":""}> Mostrar grade</label>
+    <label class="check"><input id="folhaEncaixar" type="checkbox" ${folhaEd.encaixar?"checked":""}> Encaixar na grade</label>
+  </div>
+  <p class="ajuda" id="folhaInfo">Carregando a folha…</p>
+  <div style="overflow:auto;max-height:70vh;border:2px solid #57432a;background:#1a1510">
+    <canvas id="folhaCanvas" style="display:block;touch-action:none;cursor:crosshair;image-rendering:pixelated"></canvas>
+  </div>
+  <div id="folhaPrevia" style="margin:10px 0"></div>
+  <div class="controles">
+    <label class="campo grow">Nome do recorte<input id="folhaNomeRecorte" placeholder="Ex.: dragao-vermelho"></label>
+    <button type="button" id="folhaSalvarRecorte" class="primario">💾 Salvar recorte na biblioteca</button>
+    <button type="button" id="folhaBaixarRecorte">⬇ Baixar recorte PNG</button>
+  </div>
+  <div class="controles">
+    <label class="campo">Atribuir recorte a<select id="folhaTipo">
+      <option value="monstro">Monstro</option><option value="item">Item</option>
+      <option value="personagem">Personagem (classe)</option><option value="npc">NPC</option>
+      <option value="tile">Bloco do mapa (código)</option></select></label>
+    <label class="campo grow">Qual? (nome/código)<input id="folhaAlvo" list="listaMonstros" placeholder="Ex.: Lobo, ou código do monstro"></label>
+    <button type="button" id="folhaAtribuir" class="primario">Atribuir recorte</button>
+    <button type="button" id="folhaAtribuirPublicar">Atribuir e publicar</button>
+  </div>
+  <h3>Recortes salvos (${bib.recortes.length})</h3>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;margin:8px 0">
+    ${bib.recortes.length?bib.recortes.map(r=>`<span style="display:inline-flex;flex-direction:column;align-items:center;gap:4px;max-width:120px;text-align:center">
+      <img alt="" src="${r.dataUrl}" style="width:72px;height:72px;object-fit:contain;image-rendering:pixelated;border:2px solid #57432a;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0 0/16px 16px">
+      <span class="detalhe">${esc(r.nome)}<br>${r.w}×${r.h}</span>
+      <span><button type="button" data-recorte-usar="${esc(r.id)}">Usar</button>
+      <button type="button" data-recorte-baixar="${esc(r.id)}">PNG</button>
+      <button type="button" data-recorte-excluir="${esc(r.id)}" class="perigo">Excluir</button></span></span>`).join("")
+      :'<span class="ajuda">Nenhum recorte salvo ainda — selecione um desenho na folha e aperte Salvar recorte.</span>'}
+  </div>`;
+}
+function ligarFolha(){
+  const cv=$("folhaCanvas");if(!cv)return;
+  carregarImagemFolha().then(img=>{if(img&&aba==="sprites")desenharFolha();});
+  $("folhaEscolha").addEventListener("change",e=>{
+    folhaEd.folhaId=e.target.value;folhaEd.sel=null;folhaEd.img=null;folhaEd.imgFolhaId="";
+    renderSprites();});
+  $("folhaBloco").addEventListener("change",e=>{folhaEd.bloco=num(e.target.value,8,512,64);desenharFolha();});
+  $("folhaOx").addEventListener("change",e=>{folhaEd.ox=num(e.target.value,-512,512,0);desenharFolha();});
+  $("folhaOy").addEventListener("change",e=>{folhaEd.oy=num(e.target.value,-512,512,0);desenharFolha();});
+  $("folhaGrade").addEventListener("change",e=>{folhaEd.grade=e.target.checked;desenharFolha();});
+  $("folhaEncaixar").addEventListener("change",e=>{folhaEd.encaixar=e.target.checked;});
+  $("folhaZoomMais").addEventListener("click",()=>{folhaEd.zoom=Math.min(6,folhaEd.zoom*1.4);desenharFolha();});
+  $("folhaZoomMenos").addEventListener("click",()=>{folhaEd.zoom=Math.max(.25,folhaEd.zoom/1.4);desenharFolha();});
+  $("folhaEnviar").addEventListener("change",e=>{
+    const arq=e.target.files[0];if(!arq)return;
+    if(arq.type!=="image/png"){status("Só aceito PNG para a folha.");return;}
+    if(arq.size>2400000){status("Folha grande demais (máx. ~2,4 MB). Reduza a imagem.");return;}
+    const leitor=new FileReader();
+    leitor.onload=()=>{
+      const img=new Image();
+      img.onload=()=>{
+        const bib=bibliotecaSprites();
+        const id="folha-"+Date.now().toString(36);
+        bib.folhas.push({id,nome:arq.name.replace(/\.png$/i,""),origem:"envio",
+          dataUrl:leitor.result,largura:img.naturalWidth,altura:img.naturalHeight});
+        folhaEd.folhaId=id;folhaEd.sel=null;folhaEd.img=null;folhaEd.imgFolhaId="";
+        marcarRascunho();renderSprites();
+        status("<b>Folha enviada:</b> "+esc(arq.name)+" ("+img.naturalWidth+"×"+img.naturalHeight+"). Publique no servidor para guardar no banco.");
+      };
+      img.onerror=()=>status("Não consegui ler esse PNG.");
+      img.src=leitor.result;
+    };
+    leitor.readAsDataURL(arq);
+  });
+  const btnExcluirFolha=$("folhaExcluir");
+  if(btnExcluirFolha)btnExcluirFolha.addEventListener("click",()=>{
+    const bib=bibliotecaSprites();
+    bib.folhas=bib.folhas.filter(f=>f.id!==folhaEd.folhaId);
+    folhaEd.folhaId=FOLHA_PADRAO.id;folhaEd.sel=null;folhaEd.img=null;folhaEd.imgFolhaId="";
+    marcarRascunho();renderSprites();
+    status("Folha excluída da biblioteca (publique para valer no servidor). Recortes já salvos continuam.");
+  });
+  $("folhaBaixar").addEventListener("click",async()=>{
+    const folha=folhaAtual();
+    if(folha.dataUrl){baixarDataUrl(folha.dataUrl,folha.nome+".png");return;}
+    const img=await carregarImagemFolha();if(!img)return;
+    const c=document.createElement("canvas");c.width=img.naturalWidth;c.height=img.naturalHeight;
+    c.getContext("2d").drawImage(img,0,0);
+    baixarDataUrl(c.toDataURL("image/png"),"folha-monstros-personagens-itens.png");
+  });
+  const posFolha=e=>{
+    const r=cv.getBoundingClientRect(),img=folhaEd.img;
+    return {x:(e.clientX-r.left)/r.width*img.naturalWidth,
+            y:(e.clientY-r.top)/r.height*img.naturalHeight};
+  };
+  const encaixarPonto=p=>{
+    if(!folhaEd.encaixar||!folhaEd.bloco)return {x:Math.round(p.x),y:Math.round(p.y)};
+    return {x:folhaEd.ox+Math.floor((p.x-folhaEd.ox)/folhaEd.bloco)*folhaEd.bloco,
+            y:folhaEd.oy+Math.floor((p.y-folhaEd.oy)/folhaEd.bloco)*folhaEd.bloco};
+  };
+  let inicio=null;
+  cv.addEventListener("pointerdown",e=>{
+    if(!folhaEd.img)return;
+    cv.setPointerCapture(e.pointerId);
+    inicio=posFolha(e);
+    const p=encaixarPonto(inicio);
+    folhaEd.sel={x:Math.max(0,p.x),y:Math.max(0,p.y),
+      w:folhaEd.encaixar?folhaEd.bloco:32,h:folhaEd.encaixar?folhaEd.bloco:32};
+    desenharFolha();
+  });
+  cv.addEventListener("pointermove",e=>{
+    if(!inicio||!folhaEd.img)return;
+    const atual=posFolha(e);
+    let x1=Math.min(inicio.x,atual.x),y1=Math.min(inicio.y,atual.y);
+    let x2=Math.max(inicio.x,atual.x),y2=Math.max(inicio.y,atual.y);
+    if(folhaEd.encaixar&&folhaEd.bloco){
+      const a=encaixarPonto({x:x1,y:y1});
+      x1=a.x;y1=a.y;
+      x2=folhaEd.ox+Math.ceil((x2-folhaEd.ox)/folhaEd.bloco)*folhaEd.bloco;
+      y2=folhaEd.oy+Math.ceil((y2-folhaEd.oy)/folhaEd.bloco)*folhaEd.bloco;
+    }
+    folhaEd.sel={x:Math.max(0,Math.round(x1)),y:Math.max(0,Math.round(y1)),
+      w:Math.max(1,Math.round(x2-x1)),h:Math.max(1,Math.round(y2-y1))};
+    desenharFolha();
+  });
+  const soltarFolha=()=>{inicio=null;};
+  cv.addEventListener("pointerup",soltarFolha);
+  cv.addEventListener("pointercancel",soltarFolha);
+  $("folhaSalvarRecorte").addEventListener("click",()=>{
+    if(!folhaEd.sel||!folhaEd.img){status("Selecione um desenho na folha primeiro.");return;}
+    const nome=($("folhaNomeRecorte").value||"").trim()||("recorte-"+Date.now().toString(36));
+    const bib=bibliotecaSprites();garantirFolhaNaBiblioteca(folhaAtual());
+    const existente=bib.recortes.find(r=>r.nome.toLowerCase()===nome.toLowerCase());
+    const dados={id:existente?existente.id:"recorte-"+Date.now().toString(36),nome,
+      dataUrl:recorteDataUrl(folhaEd.sel),folhaId:folhaEd.folhaId,
+      x:folhaEd.sel.x,y:folhaEd.sel.y,w:folhaEd.sel.w,h:folhaEd.sel.h};
+    if(existente)Object.assign(existente,dados);else bib.recortes.push(dados);
+    marcarRascunho();renderSprites();
+    status("<b>Recorte salvo:</b> "+esc(nome)+". Publique no servidor para guardar no banco; para entrar no jogo, atribua a um monstro/item/personagem/NPC/bloco.");
+  });
+  $("folhaBaixarRecorte").addEventListener("click",()=>{
+    if(!folhaEd.sel||!folhaEd.img){status("Selecione um desenho na folha primeiro.");return;}
+    const nome=(($("folhaNomeRecorte").value||"").trim()||"recorte")+".png";
+    baixarDataUrl(recorteDataUrl(folhaEd.sel),nome);
+  });
+  const tipoFolha=$("folhaTipo"),alvoFolha=$("folhaAlvo");
+  tipoFolha.addEventListener("change",()=>{
+    alvoFolha.setAttribute("list",tipoFolha.value==="item"?"listaItens":tipoFolha.value==="monstro"?"listaMonstros":"");
+    alvoFolha.placeholder=tipoFolha.value==="tile"?"Número do bloco (1–112)":
+      tipoFolha.value==="personagem"?"jog_guerreiro / jog_arqueiro / jog_mago":
+      tipoFolha.value==="item"?"Nome do item":"Nome ou código";
+  });
+  const atribuirRecorte=()=>{
+    if(!folhaEd.sel||!folhaEd.img){status("Selecione um desenho na folha primeiro.");return false;}
+    let alvoTxt=alvoFolha.value.trim();
+    if(tipoFolha.value==="monstro")alvoTxt=resolverMonstro(alvoTxt)||alvoTxt;
+    if(tipoFolha.value==="item")alvoTxt=resolverItem(alvoTxt)||alvoTxt;
+    if(!alvoTxt){status("Diga onde o recorte entra (campo “Qual?”).");return false;}
+    if(!ajustes.sprites)ajustes.sprites={};
+    ajustes.sprites[tipoFolha.value+":"+alvoTxt]=recorteDataUrl(folhaEd.sel);
+    marcarRascunho();
+    status("<b>Recorte atribuído:</b> "+esc(tipoFolha.value+":"+alvoTxt)+". Publique no servidor para entrar no jogo ao vivo.");
+    return true;
+  };
+  $("folhaAtribuir").addEventListener("click",()=>{if(atribuirRecorte())renderSprites();});
+  $("folhaAtribuirPublicar").addEventListener("click",()=>{
+    if(atribuirRecorte())$("publicar").click();});
+  document.querySelectorAll("[data-recorte-usar]").forEach(b=>b.addEventListener("click",()=>{
+    const r=bibliotecaSprites().recortes.find(x=>x.id===b.dataset.recorteUsar);if(!r)return;
+    folhaEd.folhaId=r.folhaId||FOLHA_PADRAO.id;
+    folhaEd.sel={x:r.x,y:r.y,w:r.w,h:r.h};folhaEd.img=null;folhaEd.imgFolhaId="";
+    renderSprites();
+    const nome=$("folhaNomeRecorte");if(nome)nome.value=r.nome;
+    status("<b>Recorte carregado:</b> "+esc(r.nome)+" — atribua abaixo ou ajuste a seleção.");
+  }));
+  document.querySelectorAll("[data-recorte-baixar]").forEach(b=>b.addEventListener("click",()=>{
+    const r=bibliotecaSprites().recortes.find(x=>x.id===b.dataset.recorteBaixar);
+    if(r)baixarDataUrl(r.dataUrl,r.nome+".png");
+  }));
+  document.querySelectorAll("[data-recorte-excluir]").forEach(b=>b.addEventListener("click",()=>{
+    const bib=bibliotecaSprites();
+    bib.recortes=bib.recortes.filter(x=>x.id!==b.dataset.recorteExcluir);
+    marcarRascunho();renderSprites();
+    status("Recorte excluído da biblioteca (publique para valer). Se ele já estava atribuído, a atribuição continua até você voltar ao original.");
+  }));
+}
+async function carregarBibliotecaDoServidor(){
+  if(!noServidor||!token)return;
+  try{
+    const r=await fetch("/api/admin/biblioteca-sprites",{headers:{"X-Admin-Token":token}});
+    if(!r.ok)return;
+    const d=await r.json();
+    if(d.bibliotecaSprites&&(d.bibliotecaSprites.folhas.length||d.bibliotecaSprites.recortes.length)){
+      ajustes.bibliotecaSprites=d.bibliotecaSprites;
+      if(aba==="sprites")renderSprites();
+    }
+  }catch(e){}
+}
+
 function renderSprites(){
   const atuais=Object.keys(ajustes.sprites||{});
   $("conteudo").innerHTML=`<section class="painel">
@@ -654,6 +969,7 @@ function renderSprites(){
       ${catalogo().npcs.map(n=>'<span style="display:inline-flex;align-items:center;gap:6px">'+spriteNpcHtml(n,48)+'<span>'+esc(n.nome)+'<br><span class="detalhe">'+esc(n.cidadeNome)+'</span></span></span>').join("")}
     </div>
     <p class="ajuda">Dicas de alvo: monstro pelo nome ou código (ex.: <i>lobo</i>); personagem: <i>jog_guerreiro</i>, <i>jog_arqueiro</i> ou <i>jog_mago</i>; bloco do mapa: o número do bloco (ex.: <i>7</i> = areia). NPC: o código da sprite dele se você souber, senão pergunte no chat.</p>
+    ${folhaHtmlSecao()}
     </section>`;
   let dataUrl="";
   const tipo=$("sprTipo"),alvo=$("sprAlvo");
@@ -700,6 +1016,7 @@ function renderSprites(){
     delete ajustes.sprites[b.dataset.sprApagar];marcarRascunho();renderSprites();
     status("Sprite voltou ao original (publique para valer).");
   }));
+  ligarFolha();
 }
 
 document.querySelectorAll("[data-aba]").forEach(b=>b.classList.toggle("ativo",b.dataset.aba===aba));
@@ -1183,6 +1500,7 @@ $("salvarToken").addEventListener("click",()=>{
   token=$("token").value.trim();
   sessionStorage.setItem("editor-jogo-token",token);sessionStorage.setItem("reinos-admin",token);
   status(token?"<b>Token guardado nesta aba.</b> Agora aperte <b>Publicar no servidor</b>.":"Token vazio.");
+  carregarBibliotecaDoServidor();
 });
 
 /* ---------- abertura ---------- */
@@ -1241,6 +1559,7 @@ async function carregarCatalogoDoServidor(){
   selMonstro=(catalogo().monstros[0]||{}).id||"";
   selChefe=(ajustes.chefes[0]||{}).monstroId||"";
   render();
+  carregarBibliotecaDoServidor();
   const resumo=`${catalogo().itens.length} itens, ${catalogo().monstros.length} monstros, ${ajustes.spawns.length} spawns e ${ajustes.chefes.length} chefes`;
   status(noServidor
     ?(ajustesServidor?`<b>Pronto para editar</b> — alterações publicadas no servidor carregadas (${resumo}). Edite nas abas e aperte <b>Publicar no servidor</b>; depois recarregue o jogo.`

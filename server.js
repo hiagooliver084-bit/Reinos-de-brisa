@@ -296,6 +296,41 @@ function validarConfig(c) {
     if (buf.length < 8 || buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) return null;
     spritesLimpos[sanitizeText(chave, 90)] = valor;
   }
+  // Biblioteca de sprites do editor (folha do Oliver + recortes): fica
+  // guardada na config/banco/backup, mas NÃO vai para o jogo/jogadores
+  // (configParaJogo tira) — só o recorte atribuído entra em sprites.
+  const pngDataUrlOk = (valor, max) => {
+    if (typeof valor !== 'string') return false;
+    const m = valor.match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+    if (!m || m[1].length > max) return false;
+    const buf = Buffer.from(m[1].slice(0, 64), 'base64');
+    return buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  };
+  const bib = (a.bibliotecaSprites && typeof a.bibliotecaSprites === 'object' && !Array.isArray(a.bibliotecaSprites))
+    ? a.bibliotecaSprites : {};
+  const folhasLimpas = [];
+  for (const f of (Array.isArray(bib.folhas) ? bib.folhas : []).slice(0, 6)) {
+    if (!f || typeof f !== 'object') continue;
+    const origem = f.origem === 'padrao' ? 'padrao' : 'envio';
+    if (origem === 'envio' && !pngDataUrlOk(f.dataUrl, 3200000)) return null;
+    folhasLimpas.push({ id: sanitizeText(String(f.id || ''), 60) || 'folha',
+      nome: sanitizeText(String(f.nome || 'Folha'), 80), origem,
+      ...(origem === 'envio' ? { dataUrl: f.dataUrl } : {}),
+      largura: Math.min(8192, Math.max(0, Math.round(Number(f.largura) || 0))),
+      altura: Math.min(8192, Math.max(0, Math.round(Number(f.altura) || 0))) });
+  }
+  const recortesLimpos = [];
+  for (const r of (Array.isArray(bib.recortes) ? bib.recortes : []).slice(0, 300)) {
+    if (!r || typeof r !== 'object' || !pngDataUrlOk(r.dataUrl, 700000)) return null;
+    recortesLimpos.push({ id: sanitizeText(String(r.id || ''), 60) || 'recorte',
+      nome: sanitizeText(String(r.nome || 'Recorte'), 80), dataUrl: r.dataUrl,
+      folhaId: sanitizeText(String(r.folhaId || ''), 60),
+      x: Math.min(8192, Math.max(0, Math.round(Number(r.x) || 0))),
+      y: Math.min(8192, Math.max(0, Math.round(Number(r.y) || 0))),
+      w: Math.min(2048, Math.max(1, Math.round(Number(r.w) || 1))),
+      h: Math.min(2048, Math.max(1, Math.round(Number(r.h) || 1))) });
+  }
+  const bibliotecaLimpa = { folhas: folhasLimpas, recortes: recortesLimpos };
   const mapaLimpo = (Array.isArray(a.mapa) ? a.mapa : []).slice(0, 60000).map((c) => {
     if (!c || typeof c !== 'object') return null;
     const mapa = ['superficie','andar1','andar2','andar3','andar4'].includes(c.mapa) ? c.mapa : null;
@@ -317,11 +352,19 @@ function validarConfig(c) {
       chefes: Array.isArray(a.chefes) ? a.chefes.slice(0, 200) : null,
       monstros: a.monstros || {}, itens: a.itens || {},
       itensNovos: Array.isArray(a.itensNovos) ? a.itensNovos.slice(0, 300) : [],
-      mapa: mapaLimpo, sprites: spritesLimpos,
+      mapa: mapaLimpo, sprites: spritesLimpos, bibliotecaSprites: bibliotecaLimpa,
     },
   };
-  if (JSON.stringify(limpa).length > 8000000) return null;
+  if (JSON.stringify(limpa).length > 14000000) return null;
   return limpa;
+}
+// O que o jogo e os jogadores recebem: sem a biblioteca de sprites
+// (folha/recortes são só do editor do dono).
+function configParaJogo() {
+  if (!configPublicada) return null;
+  const copia = JSON.parse(JSON.stringify(configPublicada));
+  if (copia.ajustes) delete copia.ajustes.bibliotecaSprites;
+  return copia;
 }
 function salvarConfig() {
   if (db && dbPronto) { dbEnfileirar(queriesConfig, 'config do editor'); return true; }
@@ -620,7 +663,7 @@ function onTextMessage(conn, text) {
       id: conn.id,
       devAllowed: devAllowed(conn.name, conn.usuario),
       admin: ehDono(conn.usuario),
-      config: configPublicada,
+      config: configParaJogo(),
       players: [...players.values()].map(publicPlayer),
     });
     broadcast({ type: 'player_join', player: publicPlayer(conn) }, conn.id);
@@ -985,18 +1028,18 @@ const server = http.createServer(async (req, res) => {
   // Configuração publicada pelo editor: o jogo lê sem token (são só
   // drops/preços/spawns/chefes); publicar/restaurar exige o token.
   if (path === '/api/config' && req.method === 'GET')
-    return sendHttpJson(res, 200, { ok: true, config: configPublicada });
+    return sendHttpJson(res, 200, { ok: true, config: configParaJogo() });
   if (path === '/api/config' && req.method === 'POST') {
     if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
     let body = {};
-    try { body = JSON.parse(await readBody(req, 9000000)) || {}; }
+    try { body = JSON.parse(await readBody(req, 15000000)) || {}; }
     catch { return sendHttpJson(res, 400, { erro: 'JSON inválido ou grande demais' }); }
     const cfg = validarConfig(body.config || body);
     if (!cfg) return sendHttpJson(res, 400, { erro: 'configuração inválida' });
     configPublicada = cfg;
     if (!salvarConfig())
       return sendHttpJson(res, 500, { erro: 'não consegui gravar dados-editados.json no servidor' });
-    broadcast({ type: 'config', config: configPublicada });
+    broadcast({ type: 'config', config: configParaJogo() });
     registrarHistorico('config-publicada', Object.keys(cfg.ajustes.mapa ? { mapa: 1 } : {}).length ? (cfg.ajustes.mapa.length + ' blocos de mapa, ' + Object.keys(cfg.ajustes.sprites).length + ' sprites') : '');
     log('editor: configuração publicada (' +
       Object.keys(cfg.ajustes.drops).length + ' drops, ' +
@@ -1218,10 +1261,39 @@ const server = http.createServer(async (req, res) => {
     salvarConfig();
     registrarHistorico('backup-importado', Object.keys(dados.contas).length + ' contas');
     salvarDados();
-    broadcast({ type: 'config', config: configPublicada });
+    broadcast({ type: 'config', config: configParaJogo() });
     return sendHttpJson(res, 200, { ok: true, contas: Object.keys(dados.contas).length });
   }
 
+
+  // Folha de sprites do Oliver (guardada, só o dono baixa pelo editor)
+  if (path === '/api/admin/folha-padrao' && req.method === 'GET') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    try {
+      let buf;
+      try { buf = fs.readFileSync(__dirname + '/assets/folha-oliver-v1.png'); }
+      catch (_) {
+        if (!global.__assetsB64) {
+          try { global.__assetsB64 = JSON.parse(fs.readFileSync(__dirname + '/assets-b64.json', 'utf8')); }
+          catch (e) { global.__assetsB64 = {}; }
+        }
+        if (!global.__assetsB64['folha-oliver-v1.png']) throw new Error('sem folha');
+        buf = Buffer.from(global.__assetsB64['folha-oliver-v1.png'], 'base64');
+      }
+      cors(res);
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store',
+        'Content-Disposition': 'attachment; filename="folha-monstros-personagens-itens.png"' });
+      return res.end(buf);
+    } catch (_) { return sendHttpJson(res, 404, { ok: false, error: 'folha não encontrada' }); }
+  }
+  // Biblioteca de sprites (folhas/recortes) só para o editor autenticado
+  if (path === '/api/admin/biblioteca-sprites' && req.method === 'GET') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    const bib = configPublicada && configPublicada.ajustes
+      ? configPublicada.ajustes.bibliotecaSprites : null;
+    return sendHttpJson(res, 200, { ok: true,
+      bibliotecaSprites: bib || { folhas: [], recortes: [] } });
+  }
 
   if (path === '/api/admin/mapa-base' && req.method === 'GET') {
     if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
