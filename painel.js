@@ -30,6 +30,7 @@ button.card{cursor:pointer}button.card:hover,.card:hover{border-color:#f59e0b}
 .card b{font-size:17px}.muted{color:#a8abc4}.act{font-weight:700;margin:6px 0 2px}
 .bar{height:8px;background:#343452;border-radius:99px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%}
 .hp i{background:#ef4444}.mp i{background:#3b82f6}
+.spriteJogo{display:inline-block;vertical-align:middle;background-repeat:no-repeat;image-rendering:pixelated;flex:none}
 .avatar{float:left;width:54px;height:64px;border-radius:12px;margin-right:12px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800}
 .detail{background:#1d1d30;border:1px solid #343452;border-radius:16px;padding:16px;margin-top:16px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chip{background:#262640;border-radius:10px;padding:7px 10px}
@@ -227,6 +228,53 @@ function prepararFolhas(){
     folhasImg[nome]=img;
   });
 }
+
+/* Sprites reais do jogo no painel (personagens/NPCs/jogadores) */
+var PERS64_PAINEL={"jog_guerreiro": [0, 0], "jog_guerreiro_ouro": [64, 0], "jog_arqueiro": [128, 0], "jog_mago": [192, 0], "npc_banco_midgard": [256, 0], "npc_banco_asgard": [320, 0], "npc_equip_midgard": [384, 0], "npc_equip_asgard": [448, 0], "npc_pocoes_midgard": [0, 64], "npc_pocoes_asgard": [64, 64], "npc_specialist": [128, 64], "npc_ferreiro": [192, 64], "vil_lia": [256, 64], "vil_tomas": [320, 64], "vil_marta": [384, 64], "vil_bento": [448, 64], "vil_rita": [0, 128], "vil_padre": [64, 128], "npc_rei": [128, 128], "npc_rainha": [192, 128]};
+var ESPELHADO_BASE={"loboSombrio": "lobo", "esqAmaldicoado": "esqueleto", "morcegoEsgoto": "morcego", "aranhaEsgoto": "aranhaCaverna", "zumbiCripta": "zumbi", "fantasmaEsgoto": "fantasma", "gosmaEsgoto": "gosma", "assassinoEsgoto": "assassino", "loboPedra": "lobo", "cavaleiroEsqueleto": "esqGuerreiro", "vampiroCatacumba": "vampiro", "minotauroPedra": "minotauro", "gargulaCatacumba": "gargula", "lagartoPedra": "lagartoGuerreiro", "dragaoCaverna": "dragaoJovem", "golemCatacumba": "golem", "loboCristal": "loboNeve", "lichMenor": "fantasmaAntigo", "dragaoCristal": "dragaoGelo", "elementalCristal": "elementalGelo", "yetiCristal": "yeti", "golemCristalSub": "golemCristal", "vampiroCristal": "vampiroNobre", "gargulaCristal": "gargulaAncia", "loboInfernal": "ortros", "lichInfernal": "fantasmaAntigo", "dragaoAncestral": "dragao", "demonioProfundo": "demonioMenor", "salamandraInfernal": "salamandra", "golemLavaAncestral": "golemLava", "ortrosInfernal": "ortros", "minotauroInfernal": "minotauroBruto"};
+var spritesTrocadas={};
+fetch('/api/config').then(function(r){return r.ok?r.json():null;}).then(function(d){
+  var cfg=d&&d.config; var aj=cfg&&(cfg.ajustes||cfg);
+  if(aj&&aj.sprites){spritesTrocadas=aj.sprites;renderPersonagens();renderVisao();}
+}).catch(function(){});
+function folhaPainelHtml(url,fw,fh,x,y,tam){
+  var esc=tam/64;
+  return '<span class="spriteJogo" style="width:'+tam+'px;height:'+tam+'px;background-image:url('+url+');'+
+   'background-size:'+(fw*esc)+'px '+(fh*esc)+'px;background-position:'+(-x*esc)+'px '+(-y*esc)+'px"></span>';
+}
+function spriteTrocadaHtml(chave,tam){
+  var url=spritesTrocadas[chave]; if(!url)return '';
+  return '<img class="spriteJogo" alt="" src="'+url+'" style="width:'+tam+'px;height:'+tam+'px;object-fit:contain">';
+}
+function spriteClasseHtml(className,tam){
+  var chave='jog_'+String(className||'Guerreiro').toLowerCase();
+  var t=spriteTrocadaHtml('personagem:'+chave,tam); if(t)return t;
+  var cel=PERS64_PAINEL[chave]; if(!cel)return '';
+  return folhaPainelHtml('assets/personagens-64-v1.png',512,192,cel[0],cel[1],tam||54);
+}
+function spriteNpcPainelHtml(n,tam){
+  var t=spriteTrocadaHtml('npc:'+(n.nome||''),tam); if(t)return t;
+  var local=String(n.local||'').toLowerCase();
+  var cidade=String(n.cidade||'').toLowerCase()==='asgard'?'asgard':'midgard';
+  var chave=local.indexOf('banco')>=0?'npc_banco_'+cidade:
+    local.indexOf('equip')>=0?'npc_equip_'+cidade:
+    local.indexOf('suprimento')>=0||local.indexOf('poç')>=0?'npc_pocoes_'+cidade:
+    local.indexOf('ferreiro')>=0?'npc_ferreiro':
+    local.indexOf('specialist')>=0?'npc_specialist':null;
+  var cel=chave&&PERS64_PAINEL[chave]; if(!cel)return '';
+  return folhaPainelHtml('assets/personagens-64-v1.png',512,192,cel[0],cel[1],tam||40);
+}
+function spriteItemNomeHtml(nome,tam){
+  if(!catalogo)return '';
+  var limpo=String(nome||'').replace(/\s*\+\d+\s*$/,'').trim().toLowerCase();
+  var item=catalogo.itens.find(function(i){return i.nome.toLowerCase()===limpo;});
+  if(!item)return '';
+  var t=spriteTrocadaHtml('item:'+item.id,tam); if(t)return t;
+  if(!item.icone)return '';
+  return '<canvas class="spriteJogo" width="112" height="112" data-folha="'+esc(item.icone.folha)+
+   '" data-x="'+item.icone.x+'" data-y="'+item.icone.y+'" data-w="'+item.icone.w+'" data-h="'+item.icone.h+
+   '" style="width:'+(tam||36)+'px;height:'+(tam||36)+'px"></canvas>';
+}
 function spriteHtml(icone,emoji){
   if(!icone)return '<span class="sprite" style="display:flex;align-items:center;justify-content:center;font-size:28px">'+esc(emoji||'❔')+'</span>';
   return '<canvas class="sprite" width="112" height="112" data-folha="'+esc(icone.folha)+
@@ -285,19 +333,32 @@ function desenharMapaPainel(estado){
       if(p.floor!==estado.andar)return;
       (p.monstros||[]).forEach(function(m){
         var px=X(m.x),py=Y(m.y);
-        if(px<-10||py<-10||px>cv.width+10||py>cv.height+10)return;
-        g.beginPath();g.arc(px,py,m.chefe?7:4,0,6.29);
-        g.fillStyle=m.chefe?'#c792ff':'rgba(224,69,46,.9)';g.fill();
-        if(m.chefe){g.lineWidth=2;g.strokeStyle='#fff';g.stroke();}
+        if(px<-30||py<-30||px>cv.width+30||py>cv.height+30)return;
+        var mon=catalogo?catalogo.monstros.find(function(mm){return mm.tipo===m.tipo;}):null;
+        var imgMon=mon&&mon.icone?folhasImg[mon.icone.folha]:null;
+        if(imgMon&&imgMon.complete&&imgMon.naturalWidth){
+          var tamM=m.chefe?40:28;g.imageSmoothingEnabled=false;
+          g.drawImage(imgMon,mon.icone.x,mon.icone.y,mon.icone.w,mon.icone.h,px-tamM/2,py-tamM/2,tamM,tamM);
+        }else{
+          g.beginPath();g.arc(px,py,m.chefe?7:4,0,6.29);
+          g.fillStyle=m.chefe?'#c792ff':'rgba(224,69,46,.9)';g.fill();
+        }
       });
     });
   }
   players.forEach(function(p){
     if(p.floor!==estado.andar)return;
     var px=X(p.x),py=Y(p.y);
-    g.beginPath();g.arc(px,py,10,0,6.29);
-    g.fillStyle='#35c4ff';g.fill();
-    g.lineWidth=3;g.strokeStyle=p.id===selected?'#ffd23e':'#fff';g.stroke();
+    var celJog=PERS64_PAINEL['jog_'+String(p.className||'Guerreiro').toLowerCase()];
+    var imgJog=folhasImg.personagens;
+    if(celJog&&imgJog&&imgJog.complete&&imgJog.naturalWidth){
+      g.imageSmoothingEnabled=false;
+      g.drawImage(imgJog,celJog[0],celJog[1],64,64,px-18,py-18,36,36);
+    }else{
+      g.beginPath();g.arc(px,py,10,0,6.29);g.fillStyle='#35c4ff';g.fill();
+    }
+    g.beginPath();g.arc(px,py,19,0,6.29);
+    g.lineWidth=3;g.strokeStyle=p.id===selected?'#ffd23e':'rgba(255,255,255,.75)';g.stroke();
     g.font='bold 17px system-ui,sans-serif';g.textAlign='center';
     g.lineWidth=4;g.strokeStyle='rgba(0,0,0,.75)';
     var rotulo=p.name+' · Lv.'+p.level;
@@ -367,19 +428,19 @@ function ligarMapa(estado,aoClicarJogador){
 
 /* ---------- personagens ---------- */
 function cardJogador(p){
-  return '<button class="card" data-id="'+esc(p.id)+'"><span class="avatar" style="background:'+cor(p.className)+'">'+esc((p.name||'?')[0])+'</span>'
+  return '<button class="card" data-id="'+esc(p.id)+'"><span class="avatar" style="background:'+cor(p.className)+'">'+(spriteClasseHtml(p.className,54)||esc((p.name||'?')[0]))+'</span>'
    +'<b>'+esc(p.name)+' · Lv.'+esc(p.level)+'</b><div class="muted">'+esc(p.className)+'</div>'
    +'<div class="act">'+esc(p.activity||'Explorando')+'</div><div class="muted">'+esc(p.area||'')+' · '+esc(p.floorLabel)+' · X '+esc(p.x)+' · Y '+esc(p.y)+'</div>'
    +'<div class="bar hp"><i style="width:'+pct(p.hp,p.maxHp)+'%"></i></div><div class="bar mp"><i style="width:'+pct(p.mana,p.maxMana)+'%"></i></div></button>';
 }
 function detailJogador(p){
   if(!p)return '';
-  var eq=(p.equipment||[]).map(function(i){return '<span class="chip">'+esc(i)+'</span>';}).join('')
+  var eq=(p.equipment||[]).map(function(i){return '<span class="chip">'+spriteItemNomeHtml(i,30)+' '+esc(i)+'</span>';}).join('')
     ||'<span class="muted">Nada equipado</span>';
   var inv=(p.inventory||[]).map(function(i){
-    return '<div>• '+esc(i.name)+(i.qty>1?' ×'+esc(i.qty):'')+'</div>';}).join('')
+    return '<div>'+spriteItemNomeHtml(i.name,32)+' '+esc(i.name)+(i.qty>1?' ×'+esc(i.qty):'')+'</div>';}).join('')
     ||'<div class="muted">Mochila vazia</div>';
-  return '<div class="detail"><h2 style="margin:0">'+esc(p.name)+'</h2>'
+  return '<div class="detail"><h2 style="margin:0">'+spriteClasseHtml(p.className,56)+' '+esc(p.name)+'</h2>'
    +'<div class="muted">'+esc(p.className)+' · Level '+esc(p.level)+'</div>'
    +'<p><b>Fazendo agora:</b> '+esc(p.activity||'Explorando')+'<br><span class="muted">Vida '+pct(p.hp,p.maxHp)+'% · Mana '+pct(p.mana,p.maxMana)+'% · '+num(p.coins)+' moedas</span></p>'
    +'<h3>Posição exata</h3><p>'+esc(p.area||'—')+'<br>'+esc(p.floorLabel)+' · X '+esc(p.x)+' · Y '+esc(p.y)+' <span class="muted">(unidades do mundo)</span></p>'
@@ -396,6 +457,7 @@ function renderPersonagens(){
     el.onclick=function(){selected=el.dataset.id;renderPersonagens();renderVisao();};
   });
   $('detail').innerHTML=detailJogador(players.filter(function(p){return p.id===selected;})[0]);
+  pintarSprites(document);
 }
 function renderVisao(){
   var porAndar={0:0,"-1":0,"-2":0,"-3":0,"-4":0}, monstrosVivos=0;
@@ -502,8 +564,8 @@ function renderMapaInfo(){
   if(!catalogo)return;
   var mapa=mapaDoAndar(mapasEstado.mapas.andar);
   if(!mapa)return;
-  function local(nome,sub,x,y){
-    return '<button class="local" data-x="'+x+'" data-y="'+y+'"><b>'+esc(nome)+'</b>'
+  function local(nome,sub,x,y,sprite){
+    return '<button class="local" data-x="'+x+'" data-y="'+y+'">'+(sprite||'')+'<b>'+esc(nome)+'</b>'
       +'<div class="muted pequeno">'+esc(sub)+' · X '+x+' · Y '+y+'</div></button>';
   }
   var html='<h2>'+esc(mapa.nome)+' <span class="muted">('+num(mapa.largura)+'×'+num(mapa.altura)+' unidades)</span></h2>';
@@ -525,10 +587,10 @@ function renderMapaInfo(){
   if(mapa.andar===0&&catalogo.npcs.length){
     html+='<h3>🧑 NPCs das cidades</h3><div class="listaLocais">'
       +catalogo.npcs.map(function(n){
-        return local(n.ico+' '+n.nome,n.local+' · '+n.cidade,n.x,n.y);}).join('')
+        return local(n.nome,n.local+' · '+n.cidade,n.x,n.y,spriteNpcPainelHtml(n,40)+' ');}).join('')
       +'</div>';
   }
-  $('mapaInfo').innerHTML=html;
+  $('mapaInfo').innerHTML=html; pintarSprites($('mapaInfo'));
   document.querySelectorAll('#mapaInfo .local').forEach(function(el){
     el.onclick=function(){
       mapasEstado.mapas.cx=+el.dataset.x;
