@@ -154,6 +154,10 @@ button{font-family:inherit;cursor:pointer;color:inherit}
 .devGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0 4px}
 .devBtn{min-height:48px;border-radius:3px;border:2px solid #6b5636;background:rgba(24,18,10,.92);color:#ffe9b0;font-weight:900;font-size:13.5px;padding:6px 8px;line-height:1.3}
 .devBtn.ativo{background:linear-gradient(180deg,#43a854,#256b31);border-color:#ffe9a8;color:#fff}
+.devClasseGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0 4px}
+.devClasseGrid .devBtn{min-height:68px}
+.devClasseGrid .devBtn small{display:block;font-size:11px;font-weight:800;color:#cbbfa5;line-height:1.35;margin-top:2px}
+.devClasseGrid .devBtn.ativo small{color:#eaffea}
 .devBtn:disabled{opacity:.45;cursor:not-allowed}
 .devBtn:active{transform:scale(.96)}
 .chipRow{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
@@ -984,6 +988,108 @@ body.layout-horizontal #log .logMsg:nth-last-child(n+4){display:none}
 body.miniRecolhido #miniMapWrap{display:none!important}
 /* botão ⛶ da tela inicial não cobre o título no celular */
 body.layout-vertical #startScreen h1{padding:0 64px}
+/* ===== HUD mínima (padrão) x HUD completa =====
+   Mínima: só o essencial na tela — nome/level/moedas, vida, mana,
+   XP e área num painel compacto; menu recolhido atrás do botão
+   ☰ Menu; minimapa menor; zoom só aparece com o menu aberto
+   (e continua em Opções, roda do mouse e teclas +/−); slots de
+   ação menores, sem os quadrados de arma/armadura (a Bolsa
+   continua no menu). Completa = HUD de antes, tudo aberto.
+   Troca em Menu → Configuração → Opções, salva no navegador. */
+#btnRecolher{position:relative}
+#menuDot{position:absolute;right:4px;top:4px;width:9px;height:9px;border-radius:50%;background:transparent;border:2px solid transparent;pointer-events:none}
+#menuDot.conectado{background:#57c94e;border-color:rgba(0,0,0,.65)}
+#menuDot.conectando{background:#ffd23e;border-color:rgba(0,0,0,.65)}
+#menuDot.erro{background:#e0452e;border-color:rgba(0,0,0,.65)}
+#menuBadge{position:absolute;left:3px;top:3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#c0392b;border:1px solid #ffb0a3;color:#fff;font-size:10.5px;font-weight:900;line-height:15px;text-align:center;pointer-events:none}
+body.hud-minima #stats,body.hud-minima #topMenu,body.hud-minima #miniMapWrap,body.hud-minima #zoomBtns{background:rgba(20,16,11,.87)}
+body.hud-minima:not(.menu-aberto) #topMenu .menuBtn:not(#btnRecolher){display:none}
+body.hud-minima #zoomBtns{display:none}
+body.hud-minima.menu-aberto #zoomBtns{display:flex;flex-direction:row;align-items:center;gap:3px;padding:3px;z-index:9}
+body.hud-minima.menu-aberto #zoomBtns button{width:36px;height:36px;font-size:20px}
+body.hud-minima.menu-aberto #zoomPct{min-width:42px;text-align:center;min-height:0}
+body.hud-minima .equipSlot{display:none}
+body.hud-minima #log .logMsg:nth-last-child(n+3){display:none}
+body.hud-minima .logMsg{font-size:12px;padding:3px 8px;background:rgba(8,8,6,.5)}
+body.hud-minima #zone{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* --- mínima no celular em pé --- */
+body.hud-minima.layout-vertical #stats{left:8px;right:auto;top:max(6px,env(safe-area-inset-top));width:calc(min(252px,calc(100vw - 84px)) / max(1,var(--hud-scale)));transform:scale(var(--hud-scale));transform-origin:top left;padding:4px 8px 5px}
+body.hud-minima.layout-vertical #pname{font-size:18px}
+body.hud-minima.layout-vertical #plevel,body.hud-minima.layout-vertical #coinWrap{font-size:15px}
+body.hud-minima.layout-vertical #stats .bar{height:12px;margin-top:3px}
+body.hud-minima.layout-vertical #stats .bar:not(#xpBar) span{font-size:13px}
+body.hud-minima.layout-vertical #stats #xpBar{height:4px}
+body.hud-minima.layout-vertical #statsMeta{margin-top:2px;font-size:10.5px}
+body.hud-minima.layout-vertical #topMenu{left:auto;right:8px;top:max(6px,env(safe-area-inset-top));width:auto;transform:scale(var(--hud-scale));transform-origin:top right;flex-wrap:nowrap;padding:3px}
+body.hud-minima.layout-vertical #btnRecolher{flex:0 0 56px;width:56px;min-height:52px}
+body.hud-minima.layout-vertical.menu-aberto #topMenu{top:calc(max(6px,env(safe-area-inset-top)) + 72px * var(--hud-scale));width:calc(min(336px,calc(100vw - 16px)) / max(1,var(--hud-scale)));flex-wrap:wrap;z-index:9}
+body.hud-minima.layout-vertical.menu-aberto .menuBtn{flex:1 1 21%;width:auto;min-height:50px;padding:3px 2px}
+body.hud-minima.layout-vertical.menu-aberto .menuBtn .ico{font-size:19px}
+body.hud-minima.layout-vertical.menu-aberto .menuBtn .ico.icoImg{width:26px;height:26px}
+body.hud-minima.layout-vertical.menu-aberto .menuBtn .lbl{font-size:10.5px}
+body.hud-minima.layout-vertical #miniMapWrap{top:calc(max(6px,env(safe-area-inset-top)) + 72px * var(--hud-scale));right:8px;padding:2px}
+body.hud-minima.layout-vertical #miniMapWrap canvas{width:88px;height:58px}
+body.hud-minima.layout-vertical.menu-aberto #zoomBtns{left:8px;right:auto;top:calc(max(6px,env(safe-area-inset-top)) + 188px * var(--hud-scale))}
+body.hud-minima.layout-vertical #toast{top:calc(max(6px,env(safe-area-inset-top)) + 140px * var(--hud-scale));max-width:calc(76vw / max(1,var(--hud-scale)))}
+body.hud-minima.layout-vertical #banner{top:min(calc(max(6px,env(safe-area-inset-top)) + 210px * var(--hud-scale)),40%)}
+body.hud-minima.layout-vertical .sidePanel{top:calc(max(6px,env(safe-area-inset-top)) + 72px * var(--hud-scale));max-height:calc(100dvh - 16px - 150px * var(--hud-scale))}
+body.hud-minima.layout-vertical #inv,body.hud-minima.layout-vertical #dev,body.hud-minima.layout-vertical #skills{max-height:calc(100dvh - 16px - 150px * var(--hud-scale))}
+body.hud-minima.layout-vertical #log{bottom:calc(16px + 64px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body.hud-minima.layout-vertical #bottomLeft,body.hud-minima.layout-vertical #bottomRight{gap:6px}
+body.hud-minima.layout-vertical #btnSkill{width:min(58px,calc(15vw / max(1,var(--hud-scale))));height:min(58px,calc(15vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-vertical #btnPot,body.hud-minima.layout-vertical #btnPotMana{width:min(50px,calc(13vw / max(1,var(--hud-scale))));height:min(50px,calc(13vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-vertical #btnAtk{width:min(70px,calc(18vw / max(1,var(--hud-scale))));height:min(70px,calc(18vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-vertical .slot .ico.icoImg{width:34px;height:34px}
+body.hud-minima.layout-vertical #btnAtk .ico.icoImg{width:40px;height:40px}
+body.hud-minima.layout-vertical .promptBtn{bottom:calc(18px + 132px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+@media(min-width:701px){
+ body.hud-minima.layout-vertical #stats{left:calc(50% - 272px)}
+ body.hud-minima.layout-vertical #topMenu{right:calc(50% - 272px)}
+ body.hud-minima.layout-vertical #miniMapWrap{right:calc(50% - 272px)}
+ body.hud-minima.layout-vertical.menu-aberto #zoomBtns{left:calc(50% - 272px)}
+}
+/* --- mínima deitado / PC --- */
+body.hud-minima.layout-horizontal #stats{top:10px;left:10px;width:min(300px,calc(38vw / max(1,var(--hud-scale))));padding:5px 10px 6px}
+body.hud-minima.layout-horizontal #pname{font-size:20px}
+body.hud-minima.layout-horizontal #plevel,body.hud-minima.layout-horizontal #coinWrap{font-size:16px}
+body.hud-minima.layout-horizontal #stats .bar{height:13px;margin-top:3px}
+body.hud-minima.layout-horizontal #stats .bar:not(#xpBar) span{font-size:14px}
+body.hud-minima.layout-horizontal #stats #xpBar{height:5px}
+body.hud-minima.layout-horizontal #statsMeta{margin-top:2px;font-size:11px}
+body.hud-minima.layout-horizontal #topMenu{top:10px;right:10px;padding:3px}
+body.hud-minima.layout-horizontal #btnRecolher{width:56px;min-height:52px}
+body.hud-minima.layout-horizontal.menu-aberto #topMenu{z-index:9}
+body.hud-minima.layout-horizontal.menu-aberto .menuBtn{width:min(58px,calc(7vw / max(1,var(--hud-scale))));min-height:52px}
+body.hud-minima.layout-horizontal.menu-aberto .menuBtn .ico{font-size:20px}
+body.hud-minima.layout-horizontal.menu-aberto .menuBtn .ico.icoImg{width:27px;height:27px}
+body.hud-minima.layout-horizontal.menu-aberto .menuBtn .lbl{font-size:10px}
+body.hud-minima.layout-horizontal #miniMapWrap{top:calc(10px + 64px * var(--hud-scale));right:10px;padding:3px}
+body.hud-minima.layout-horizontal #miniMapWrap canvas{width:124px;height:82px}
+body.hud-minima.layout-horizontal.menu-aberto #zoomBtns{left:10px;right:auto;top:calc(10px + 72px * var(--hud-scale))}
+body.hud-minima.layout-horizontal #toast{top:calc(10px + 64px * var(--hud-scale))}
+body.hud-minima.layout-horizontal .sidePanel{top:calc(10px + 64px * var(--hud-scale));max-height:calc(100dvh - 34px - 130px * var(--hud-scale))}
+body.hud-minima.layout-horizontal #log{width:min(360px,calc(32vw / max(1,var(--hud-scale))));bottom:calc(18px + 72px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body.hud-minima.layout-horizontal #bottomLeft,body.hud-minima.layout-horizontal #bottomRight{gap:7px}
+body.hud-minima.layout-horizontal #btnSkill{width:min(68px,calc(12vw / max(1,var(--hud-scale))));height:min(68px,calc(12vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-horizontal #btnPot,body.hud-minima.layout-horizontal #btnPotMana{width:min(56px,calc(10vw / max(1,var(--hud-scale))));height:min(56px,calc(10vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-horizontal #btnAtk{width:min(80px,calc(14vw / max(1,var(--hud-scale))));height:min(80px,calc(14vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-horizontal .slot .ico.icoImg{width:38px;height:38px}
+body.hud-minima.layout-horizontal #btnAtk .ico.icoImg{width:46px;height:46px}
+body.hud-minima.layout-horizontal .promptBtn{bottom:calc(18px + 130px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+@media(max-width:899px){
+ body.hud-minima.layout-horizontal #stats{width:min(272px,calc(40vw / max(1,var(--hud-scale))))}
+ body.hud-minima.layout-horizontal #miniMapWrap canvas{width:112px;height:74px}
+}
+@media(max-height:500px){
+ body.hud-minima.layout-horizontal #stats{width:min(262px,calc(40vw / max(1,var(--hud-scale))))}
+ body.hud-minima.layout-horizontal #miniMapWrap{top:calc(8px + 58px * var(--hud-scale))}
+ body.hud-minima.layout-horizontal #miniMapWrap canvas{width:104px;height:68px}
+ body.hud-minima.layout-horizontal #btnSkill{width:min(60px,calc(11vw / max(1,var(--hud-scale))));height:min(60px,calc(11vw / max(1,var(--hud-scale))))}
+ body.hud-minima.layout-horizontal #btnPot,body.hud-minima.layout-horizontal #btnPotMana{width:min(50px,calc(9.5vw / max(1,var(--hud-scale))));height:min(50px,calc(9.5vw / max(1,var(--hud-scale))))}
+ body.hud-minima.layout-horizontal #btnAtk{width:min(72px,calc(13vw / max(1,var(--hud-scale))));height:min(72px,calc(13vw / max(1,var(--hud-scale))))}
+ body.hud-minima.layout-horizontal #log{bottom:calc(14px + 62px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+ body.hud-minima.layout-vertical .sidePanel{top:calc(max(6px,env(safe-area-inset-top)) + 72px * var(--hud-scale))}
+}
 </style>
 </head>
 <body>
@@ -999,7 +1105,10 @@ body.layout-vertical #startScreen h1{padding:0 64px}
     var hp=JSON.parse(localStorage.getItem("reinos-de-brisa-hud-v1"));
     if(hp&&typeof hp==="object")hudPrefs=hp;}catch(e){}
   var horiz=pref==="horizontal"||(pref==="auto"&&window.innerWidth>window.innerHeight);
-  document.body.className=horiz?"layout-horizontal":"layout-vertical";
+  /* HUD mínima é o padrão; completa só se o jogador escolheu em Opções */
+  var hudModo="minima";
+  try{if(localStorage.getItem("reinos-de-brisa-hud-modo-v1")==="completa")hudModo="completa";}catch(e){}
+  document.body.className=(horiz?"layout-horizontal":"layout-vertical")+" hud-"+hudModo;
   /* tamanho da HUD já no primeiro desenho (padrão 100% nos dois layouts; ajuste salvo por layout) */
   var s=parseFloat(hudPrefs[horiz?"horizontal":"vertical"]);
   if(!isFinite(s))s=1;
@@ -1031,7 +1140,7 @@ body.layout-vertical #startScreen h1{padding:0 64px}
     <button class="menuBtn" id="btnOnline" title="Online — jogadores, mapa ao vivo e chat (tecla O); conecta sozinho ao entrar"><span class="ico">🌐</span><span class="lbl">Online</span><span id="onlineDot"></span><span id="onlineBadge" class="hidden">0</span></button>
     <button class="menuBtn" id="btnHelp" title="Menu e ajuda"><span class="ico">⚙️</span><span class="lbl">Menu</span></button>
     <button class="menuBtn" id="btnTelaCheia" title="Tela cheia (entrar/sair)" aria-pressed="false"><span class="ico" id="telaCheiaIco">⛶</span><span class="lbl" id="telaCheiaLbl">Tela cheia</span></button>
-    <button class="menuBtn" id="btnRecolher" aria-label="Recolher menu" title="Recolher / expandir menu"><span class="ico" id="recolherIco">›</span><span class="lbl" id="recolherLbl">Recolher</span></button>
+    <button class="menuBtn" id="btnRecolher" aria-label="Abrir menu" aria-expanded="false" title="Menu — mapa, bolsa, habilidades, loja, online e opções"><span class="ico" id="recolherIco">☰</span><span class="lbl" id="recolherLbl">Menu</span><span id="menuDot"></span><span id="menuBadge" class="hidden">0</span></button>
   </nav>
 
 
@@ -1276,7 +1385,7 @@ body.layout-vertical #startScreen h1{padding:0 64px}
             🗺️ <b>Superfície (1000×1000 blocos, x 0–1000 e y 0–1000):</b> Praia dos Novatos Lv.1–10 · Porto da Enseada Lv.1–5 · Floresta Antiga Lv.10–25 · Labirinto de Pedra Lv.15–30 · Campos de Brisa Lv.25–40 · Deserto Lv.40–80 · Pântano Lv.80–130 · Bosque de Outono Lv.130–180 · Montanhas Lv.180–260 · Vulcão Lv.260–380 · Ruínas Lv.380–500 · Terras Sombrias Lv.500–650 · Terras Geladas Lv.650–800 · Reino Demônio Lv.800–1000, com a Ilha da Arena isolada para evento especial. O <b>Lv.</b> ao lado da barra de vida do monstro mostra a força (verde fraco, amarelo parecido, vermelho perigo).<br>
             🕳️ <b>Subsolos -1 a -4:</b> rede de passagem <b>e</b> área de caça ao mesmo tempo. Entradas em <b>Midgard, Floresta Antiga, Deserto, Pântano e Terras Sombrias</b> (e em Asgard, do outro lado). Os lados oeste e leste do -1, -2 e -3 são separados — só se encontram no <b>-4</b>: para chegar a Asgard, desça andar a andar, atravesse pelo -4 e suba do outro lado. Os monstros são <b>espelhados</b>: as mesmas famílias da superfície, mais fortes a cada andar (<b>-1</b> Terra/Esgoto Lv.50–150 · <b>-2</b> Pedra/Catacumbas Lv.150–350 · <b>-3</b> Cristal/Gelo Lv.350–650 · <b>-4</b> Vulcão Profundo Lv.650–1000). Abra o <b>Mapa</b> (◀ Superfície/-1..-4 ▶), arraste para olhar e toque curto para marcar destino no seu andar.<br>
       👁️ <b>Campo de visão:</b> no zoom padrão o boneco fica bem no centro, com <b>8 blocos para a esquerda, 8 para a direita, 4 para cima e 4 para baixo</b> (17×9 blocos contando o do boneco; a altura acompanha o formato da tela sem deformar os blocos, então em pé aparecem mais fileiras acima/abaixo). 🔍 <b>Zoom:</b> botões <b>+ / −</b>; no computador, roda do mouse ou teclas <b>+</b> e <b>−</b>; em <b>Menu → Configuração → Opções</b> dá para voltar ao padrão.<br>
-      📐 <b>Tamanho da HUD:</b> em <b>Menu → Configuração → Opções</b>, de <b>50% a 120%</b> com botões −/+ e barra deslizante, ao vivo e salvo no navegador. Padrão de <b>100% no PC e no celular em pé</b> (menu espaçoso); diminua se quiser liberar o centro da tela — cada layout guarda o seu ajuste.
+      🧹 <b>HUD mínima:</b> na tela só o essencial — vida, mana, XP, nome/level/moedas e área, com minimapa e slots menores. Mapa, Bolsa, Habilidades, Loja, Online e opções ficam no botão <b>☰ Menu</b> (o zoom +/− aparece com ele aberto). Prefere tudo aberto? <b>☰ Menu → Menu → Configuração → Opções → HUD completa</b>. Lá também dá para ajustar o <b>tamanho da HUD</b> de 50% a 120%, ao vivo e salvo no navegador.
     </div>
     <p class="note">👤 Crie sua conta ou entre para jogar: o personagem fica salvo no servidor, abre em qualquer aparelho e você já entra online vendo os outros jogadores.</p>
   </div>
@@ -10484,6 +10593,46 @@ function sincronizarControleHud(){
     Math.round(hudScalePadrao(layout)*100)+"% no "+
     (layout==="horizontal"?"horizontal":"vertical")+")";
 }
+/* HUD mínima (padrão, só o essencial) x completa (tudo aberto):
+   Menu → Configuração → Opções, salvo neste navegador. Na
+   mínima o menu nasce recolhido atrás do ☰ e recolhe sozinho
+   ao abrir um painel; na completa nasce expandido. */
+var HUD_MODO_KEY="reinos-de-brisa-hud-modo-v1";
+var hudModo="minima";
+try{if(localStorage.getItem(HUD_MODO_KEY)==="completa")hudModo="completa";}catch(e){}
+function definirMenuRecolhido(recolhido){
+  recolhido=!!recolhido;
+  var menu=document.getElementById("topMenu");
+  if(menu)menu.classList.toggle("recolhido",recolhido);
+  document.body.classList.toggle("menu-aberto",!recolhido);
+  var ico=document.getElementById("recolherIco");
+  if(ico)ico.textContent=recolhido?"☰":"✕";
+  var lbl=document.getElementById("recolherLbl");
+  if(lbl)lbl.textContent=recolhido?"Menu":"Fechar";
+  var btn=document.getElementById("btnRecolher");
+  if(btn){
+    btn.setAttribute("aria-label",recolhido?"Abrir menu":"Fechar menu");
+    btn.setAttribute("aria-expanded",recolhido?"false":"true");
+  }
+  return recolhido;
+}
+function menuRecolhido(){
+  return !document.body.classList.contains("menu-aberto");
+}
+function definirHudModo(modo,avisar){
+  hudModo=(modo==="completa")?"completa":"minima";
+  document.body.classList.toggle("hud-minima",hudModo==="minima");
+  document.body.classList.toggle("hud-completa",hudModo==="completa");
+  try{localStorage.setItem(HUD_MODO_KEY,hudModo);}catch(e){}
+  definirMenuRecolhido(hudModo==="minima");
+  if(avisar){
+    toast(hudModo==="minima"
+      ?"🧹 HUD mínima: só vida, mana, XP e área — o resto fica no botão ☰ Menu."
+      :"🧩 HUD completa: menu, zoom e slots de equipamento de volta na tela.");
+    beep(700,0.1,"sine",0.04);
+  }
+  return hudModo;
+}
 function aplicarLayout(){
   var l=layoutEfetivo();
   document.body.classList.toggle("layout-horizontal",l==="horizontal");
@@ -16896,14 +17045,32 @@ function renderOpcoes(body){
   /* tamanho da HUD: −, barra deslizante, percentual e +,
      de 50% a 120% em passos de 5%, aplicado ao vivo */
   var blocoHud=el("div","cfgBloco");
-  blocoHud.appendChild(el("h4",null,"📐 Tamanho da HUD"));
+  blocoHud.appendChild(el("h4",null,"🧹 HUD — mínima ou completa"));
   blocoHud.appendChild(el("p","shopHint",
-    "Encolhe ou aumenta só a interface — vida/mana, menu, minimapa, botões de zoom, "+
-    "log de mensagens e slots de especial/poções/ataque — ancorada nos cantos, "+
+    "HUD mínima (padrão): só o essencial na tela — nome, level, moedas, vida, mana, XP e área "+
+    "num painel compacto, minimapa menor e slots de ação menores. Mapa, Bolsa, Habilidades, "+
+    "Loja, Online, Menu e tela cheia ficam recolhidos atrás do botão ☰ Menu (o pontinho verde "+
+    "e o selo de mensagens do chat aparecem nele); o zoom +/− aparece com o menu aberto e "+
+    "continua aqui em Opções. HUD completa: menu, zoom e slots de arma/armadura sempre na tela, "+
+    "como antes. A escolha vale na hora e fica salva neste navegador."));
+  var rowHudModo=el("div","cfgBtnRow");
+  [["minima","🧹 HUD mínima (só o essencial)"],
+   ["completa","🧩 HUD completa (tudo na tela)"]].forEach(function(par){
+    var b=el("button","cfgBtn"+(hudModo===par[0]?" ativo":""),par[1]);
+    b.type="button";
+    b.setAttribute("aria-pressed",hudModo===par[0]?"true":"false");
+    b.addEventListener("click",function(){
+      definirHudModo(par[0],true); renderConfig();
+    });
+    rowHudModo.appendChild(b);
+  });
+  blocoHud.appendChild(rowHudModo);
+  blocoHud.appendChild(el("p","shopHint",
+    "Tamanho da HUD: encolhe ou aumenta só a interface, ancorada nos cantos, "+
     "liberando o centro da tela. O mundo e o zoom da câmera não mudam. "+
     "Vale ao vivo enquanto você arrasta (olhe ao redor do painel ou feche para ver) "+
-    "e fica salvo neste navegador. Horizontal e vertical têm ajustes separados: "+
-    "padrão de 80% no horizontal (PC) e 100% no vertical (celular em pé)."));
+    "e fica salvo neste navegador. Horizontal e vertical têm ajustes separados, "+
+    "padrão de 100% nos dois."));
   var rowHud=el("div","hudScaleRow");
   var btnHudMenos=el("button","hudScaleBtn","−"); btnHudMenos.type="button";
   btnHudMenos.id="hudScaleMenos";
@@ -17423,6 +17590,75 @@ function devDarFlechas(qtd){
   beep(760,0.14,"sine",0.06);
   devSalvarERender();
 }
+/* --- troca de classe (só ADM) ---
+   Só quem o SERVIDOR confirmou como ADM (contaEhAdm(): conta do
+   dono ou outro ADM colocado na whitelist do painel) vê os botões
+   — eles moram dentro do Desenvolvedor, que já é oculto/bloqueado
+   para jogador comum — e a função confere de novo antes de trocar,
+   então chamar pelo console sem ADM não troca nada. Mantém level,
+   XP, moedas, itens, posição e as 4 maestrias (a principal passa a
+   ser a da nova classe, com o nível que ela já tinha); sprite,
+   alcance e especial vêm de CLASSES[player.classe], então mudam
+   junto. Equipamento incompatível com a nova classe (arma de outra
+   classe) desequipa para a Mochila sem sumir — mesmo se ela estiver
+   cheia, o item entra e os espaços passam do limite até vender ou
+   guardar no cofre. Vida/mana mantêm a mesma proporção. */
+function devTrocarClasse(nova){
+  if(!player||!CLASSES[nova])return;
+  if(!contaEhAdm()){
+    toast("👑 Trocar de classe é só para ADM (conta do dono ou ADM da whitelist).");
+    beep(220,0.15,"sine",0.05);
+    return;
+  }
+  if(nova===player.classe){
+    toast(CLASSES[nova].face+" Você já é "+CLASSES[nova].nome+".");
+    beep(520,0.12,"sine",0.05);
+    return;
+  }
+  var antiga=player.classe;
+  var hpPct=player.hpMax?player.hp/player.hpMax:1;
+  var mpPct=player.manaMax?player.mana/player.manaMax:1;
+  var estavaVivo=player.hp>0;
+  var desequipar=[];
+  SLOTS_EQUIP.forEach(function(sl){
+    var it=player.equipados[sl.id];
+    if(it&&it.classeReq&&it.classeReq!==nova){
+      player.equipados[sl.id]=null;
+      player.inventario.push(it);
+      desequipar.push(it.ico+" "+it.nome);
+    }
+  });
+  player.classe=nova;
+  player.skillTimer=0; player.atkTimer=0; player.swing=0;
+  habilidadePendente=false;
+  sincronizarTiers();
+  recalcularStats(false);
+  player.hp=estavaVivo?Math.max(1,Math.round(player.hpMax*hpPct)):0;
+  player.mana=Math.round(player.manaMax*mpPct);
+  var cNova=CLASSES[nova], mNova=MAESTRIAS[MAESTRIA_POR_CLASSE[nova]];
+  var cheio=espacosUsados()>capacidadeInventario();
+  logMsg("👑 Desenvolvedor: classe trocada de "+CLASSES[antiga].nome+" para "+
+    cNova.face+" "+cNova.nome+" — Lv."+formatarNumero(player.nivel)+
+    ", moedas, itens e posição mantidos. Especial agora é ✨ "+cNova.skill+
+    " e a maestria principal é "+mNova.icone+" "+mNova.nome+
+    " "+player.skills[MAESTRIA_POR_CLASSE[nova]].nivel+"."+
+    (desequipar.length?" Desequipou para a Mochila: "+desequipar.join(", ")+
+      " — equipe uma arma de "+cNova.nome+" na Bolsa ou na aba Itens."+
+      (cheio?" A Mochila passou do limite ("+espacosUsados()+"/"+
+        capacidadeInventario()+"): venda ou guarde no cofre para voltar ao normal.":""):"")+
+    (nova==="arqueiro"&&!(player.flechas>0)?" 🏹 Aljava vazia: use a barra de Flechas aqui embaixo.":""),
+    "azul");
+  toast(cNova.face+" Agora você é "+cNova.nome+"! ✨ "+cNova.skill+
+    (desequipar.length?" · arma antiga foi para a Mochila":""));
+  beep(990,0.18,"triangle",0.07);
+  burst(player.x,player.y-14,cNova.cor,18,150);
+  devSalvarERender();
+  /* grava a nova classe no servidor já (sem esperar o debounce do
+     salvar) e avisa os outros jogadores para verem o novo sprite */
+  if(typeof contaEnviarSave==="function")contaEnviarSave(true);
+  if(typeof onlineConectado==="function"&&onlineConectado()&&
+     typeof onlineEnviarJoin==="function")onlineEnviarJoin();
+}
 function renderDevJogador(body){
   var c=CLASSES[player.classe], info=skillPrincipalInfo();
   var intro=el("p","devInfo");
@@ -17432,6 +17668,30 @@ function renderDevJogador(body){
     "<br>❤️ "+formatarNumero(Math.ceil(player.hp))+"/"+formatarNumero(player.hpMax)+" · 💙 "+formatarNumero(Math.floor(player.mana))+"/"+formatarNumero(player.manaMax)+
     " · 🪙 "+devFmt(player.moedas)+" moedas · 🏦 "+devFmt(player.bancoMoedas)+" no banco (cofre "+player.bancoItens.length+"/"+CAPACIDADE_BANCO+") · 🎒 "+espacosUsados()+"/"+capacidadeInventario()+" espaços";
   body.appendChild(intro);
+  /* troca de classe: só ADM confirmado pelo servidor (este painel
+     inteiro já é só dele; devTrocarClasse confere de novo) */
+  body.appendChild(el("p","devSection","👑 Trocar de classe (só ADM)"));
+  var gridClasse=el("div","devClasseGrid");
+  Object.keys(CLASSES).forEach(function(chave){
+    var cc=CLASSES[chave], mm=MAESTRIAS[MAESTRIA_POR_CLASSE[chave]];
+    var atual=chave===player.classe;
+    var b=devBotao("",function(){devTrocarClasse(chave);},atual,atual);
+    b.innerHTML=cc.face+" "+cc.nome+
+      "<small>✨ "+cc.skill+"<br>"+mm.icone+" "+mm.nome+" "+
+      player.skills[MAESTRIA_POR_CLASSE[chave]].nivel+
+      (atual?"<br>✓ classe atual":"")+"</small>";
+    b.setAttribute("aria-label",atual
+      ? cc.nome+" (classe atual)"
+      : "Trocar para "+cc.nome+" — especial "+cc.skill+", maestria "+
+        mm.nome+" "+player.skills[MAESTRIA_POR_CLASSE[chave]].nivel);
+    gridClasse.appendChild(b);
+  });
+  body.appendChild(gridClasse);
+  body.appendChild(el("p","shopHint",
+    "Troca na hora e salva: level, moedas, itens e posição ficam como estão; "+
+    "sprite, alcance, especial e maestria principal viram os da nova classe. "+
+    "Arma de outra classe desequipa para a Mochila, sem sumir. "+
+    "Jogador comum não vê nem consegue trocar de classe."));
   var btnTudo=devBotao("⭐ Tudo no máximo — Lv."+devFmt(DEV_MAX.nivel)+"+ (level infinito), moedas, maestrias, poções e flechas",
     devTudoNoMaximo);
   btnTudo.classList.add("devTudo");
@@ -18056,10 +18316,15 @@ document.querySelectorAll("[data-close]").forEach(function(b){
   b.addEventListener("click",function(){$(b.getAttribute("data-close")).classList.add("hidden");});
 });
 $("btnRecolher").addEventListener("click",function(){
-  var menu=$("topMenu"), recolhido=menu.classList.toggle("recolhido");
-  $("recolherIco").textContent=recolhido?"‹":"›";
-  $("recolherLbl").textContent=recolhido?"Expandir":"Recolher";
-  $("btnRecolher").setAttribute("aria-label",recolhido?"Expandir menu":"Recolher menu");
+  definirMenuRecolhido(!menuRecolhido());
+  beep(640,0.07,"sine",0.03);
+});
+/* na HUD mínima, abrir um painel pelo menu recolhe o menu de
+   volta — a tela fica só com o painel e o essencial */
+document.querySelectorAll("#topMenu .menuBtn:not(#btnRecolher)").forEach(function(b){
+  b.addEventListener("click",function(){
+    if(hudModo==="minima")definirMenuRecolhido(true);
+  });
 });
 $("btnInv").addEventListener("click",alternarBolsa);
 $("btnSkills").addEventListener("click",alternarConfig);
@@ -18277,10 +18542,19 @@ function onlineStatusRotulo(){
 function onlineAtualizarBotao(){
   var dot=document.getElementById("onlineDot");
   if(dot)dot.className=online.status==="desconectado"?"":online.status;
+  /* com o menu recolhido (HUD mínima), o status e o selo do chat
+     aparecem no próprio botão ☰ Menu */
+  var menuDot=document.getElementById("menuDot");
+  if(menuDot)menuDot.className=online.status==="desconectado"?"":online.status;
   var badge=document.getElementById("onlineBadge");
   if(badge){
     badge.textContent=online.naoLidas>9?"9+":String(online.naoLidas);
     badge.classList.toggle("hidden",online.naoLidas<=0);
+  }
+  var menuBadge=document.getElementById("menuBadge");
+  if(menuBadge){
+    menuBadge.textContent=online.naoLidas>9?"9+":String(online.naoLidas);
+    menuBadge.classList.toggle("hidden",online.naoLidas<=0);
   }
   var btn=document.getElementById("btnOnline");
   if(btn)btn.classList.toggle("ativo",onlinePainelAberto());
@@ -19643,6 +19917,7 @@ player=novoJogador("guerreiro","Oliver");mapaAtual="superficie";
 WORLD.w=MAPAS.superficie.w;WORLD.h=MAPAS.superficie.h;buildWorld();povoarMundo();
 definirMostrarFps(mostrarFps);
 definirMiniRecolhido(miniRecolhido);
+definirHudModo(hudModo); /* mínima recolhe o menu; completa abre */
 mostrarInicio();
 if(window.__REINOS_SERVIDOR__)buscarConfigServidor(location.origin);
 atualizarTeclasHUD(); /* selos dos slots e títulos com as teclas salvas */

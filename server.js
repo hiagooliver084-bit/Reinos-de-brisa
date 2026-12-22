@@ -596,7 +596,12 @@ function onTextMessage(conn, text) {
     }
     conn.name = name;
     conn.adminConta = ehDono(conn.usuario);
-    conn.class = classeId(msg.class);
+    // Logado com save: a classe exibida é a do save da conta (a troca
+    // de classe é só ADM e já foi validada ao salvar).
+    const saveConta = conn.usuario && dados.contas[conn.usuario]
+      ? dados.contas[conn.usuario].save : null;
+    conn.class = saveConta && saveConta.classe
+      ? classeId(saveConta.classe) : classeId(msg.class);
     conn.level = Math.round(clampNumber(msg.level, LIMITS.levelMin, LIMITS.levelMax, 1));
     conn.floor = Math.round(clampNumber(msg.floor, LIMITS.floorMin, LIMITS.floorMax, 0));
     conn.area = sanitizeText(msg.area, LIMITS.areaMax) || 'Reinos de Brisa';
@@ -654,7 +659,8 @@ function onTextMessage(conn, text) {
       const agora = Date.now();
       if (!conn.ultimoSaveEm || agora - conn.ultimoSaveEm > 3000) {
         conn.ultimoSaveEm = agora;
-        dados.contas[conn.usuario].save = msg.save;
+        dados.contas[conn.usuario].save =
+          sanitizarSaveConta(conn.usuario, dados.contas[conn.usuario], msg.save);
         dados.contas[conn.usuario].atualizadoEm = agora;
         salvarDados();
       }
@@ -805,6 +811,22 @@ function contaPublica(usuario, conta) {
 function saveValido(save) {
   return save && typeof save === 'object' && !Array.isArray(save) &&
     typeof save.classe === 'string' && JSON.stringify(save).length <= 900000;
+}
+// Save da conta com validação do servidor: o nome é sempre o do
+// personagem da conta e a CLASSE só muda em relação ao save anterior
+// se a conta for ADM/whitelist (troca de classe é poder de ADM).
+// Não-ADM tentando mudar a classe tem só a classe revertida para a
+// anterior — o resto do progresso é salvo normalmente. O primeiro
+// save (escolha inicial de classe) é livre para qualquer conta.
+function sanitizarSaveConta(usuario, conta, saveNovo) {
+  const save = { ...saveNovo };
+  save.nome = conta.personagemNome;
+  save.classe = classeId(save.classe);
+  const anterior = conta.save && CLASSES[String(conta.save.classe || '').toLowerCase()]
+    ? String(conta.save.classe).toLowerCase() : null;
+  if (anterior && save.classe !== anterior && !devAllowed(conta.personagemNome, usuario))
+    save.classe = anterior;
+  return save;
 }
 
 // ------------------------------------------------------------------- HTTP
@@ -1113,7 +1135,9 @@ const server = http.createServer(async (req, res) => {
     if (nomeEmUso(personagemNome, uKey)) { registrarFalha(chave); return sendHttpJson(res, 409, { erro: 'já existe um personagem com esse nome' }); }
     const salt = crypto.randomBytes(16).toString('hex');
     dados.contas[uKey] = { usuario, salt, hash: hashSenha(body.senha, salt), personagemNome,
-      save: saveValido(body.save) ? body.save : null, criadoEm: Date.now(), ultimoLogin: Date.now() };
+      save: null, criadoEm: Date.now(), ultimoLogin: Date.now() };
+    if (saveValido(body.save))
+      dados.contas[uKey].save = sanitizarSaveConta(uKey, dados.contas[uKey], body.save);
     limparFalhas(chave);
     registrarHistorico('conta-criada', personagemNome);
     salvarDados();
@@ -1156,7 +1180,7 @@ const server = http.createServer(async (req, res) => {
     let body = {};
     try { body = JSON.parse(await readBody(req, 1200000)) || {}; } catch { return sendHttpJson(res, 400, { erro: 'save inválido' }); }
     if (!saveValido(body.save)) return sendHttpJson(res, 400, { erro: 'save inválido ou grande demais' });
-    sessao.conta.save = body.save;
+    sessao.conta.save = sanitizarSaveConta(sessao.usuario, sessao.conta, body.save);
     sessao.conta.atualizadoEm = Date.now();
     salvarDados();
     return sendHttpJson(res, 200, { ok: true });
