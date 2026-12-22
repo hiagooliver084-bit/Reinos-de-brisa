@@ -1087,7 +1087,7 @@ body.layout-vertical #startScreen h1{padding:0 64px}
       <button data-cfgtab="visual">Visual</button>
       <button data-cfgtab="atalhos">Atalhos</button>
     </div>
-    <button id="btnDevCfg" type="button">🛠️ Desenvolvedor — modificar, sumonar monstros e ver itens</button>
+    <button id="btnDevCfg" type="button" class="hidden">👑 ADM · 🛠️ Desenvolvedor — modificar, sumonar monstros e ver itens</button>
     <div id="cfgBody"></div>
   </div>
 
@@ -1213,6 +1213,7 @@ body.layout-vertical #startScreen h1{padding:0 64px}
     <p class="versionBadge">🗺️ mapa do esboço do Oliver · superfície + subsolos -1 a -4 · 🎨 blocos 32×32 · 👁️ campo de visão 8+8 lados · 4+4 cima/baixo · 🏰 5 cidades · ⚡ FPS · ⛶ tela cheia</p>
     <div id="loginBox">
       <h2>👤 Entrar ou criar conta</h2>
+      <p class="loginHint">👑 O nome <b>Oliver</b> é reservado para a conta do dono do jogo (ADM) — nenhuma outra conta pode usá-lo.</p>
       <p class="loginHint">Primeiro acesso? <b>Crie sua conta</b> com usuário, senha e o nome do personagem. Já tem conta? É só <b>entrar</b>. Seu personagem fica salvo no servidor e você já entra <b>online</b>, vendo os outros jogadores.</p>
       <div id="contaBox">
         <p id="contaStatus">Crie sua conta ou entre para jogar.</p>
@@ -1306,6 +1307,51 @@ body.layout-vertical #startScreen h1{padding:0 64px}
    duplicada no painel. Nesse modo o jogo não roda o loop, não salva
    nada e não conecta online: só expõe window.__REINOS_PAINEL__. */
 var MODO_PAINEL=/[?&]painel=1(?:&|$)/.test(location.search||"");
+/* ===== Conta do dono (ADM) =====
+   A conta de login "Oliver" e a do dono. Quem decide e o
+   SERVIDOR: ele reserva o nome de personagem Oliver so para
+   essa conta (outras recebem erro) e responde admin/devAllowed
+   em /api/conta/criar, /entrar, /eu e no welcome do WebSocket.
+   O cliente NUNCA concede ADM pelo nome digitado localmente:
+   contaEhAdm() so e true com a flag vinda do servidor, guardada
+   em memoria (nunca no localStorage) e conferida a cada login,
+   conferencia de sessao e welcome. Sem a flag, o botao
+   Desenvolvedor fica oculto e abrirDev/renderDev sao bloqueados. */
+function normalizarNomeConta(v){
+  var t=String(v==null?"":v);
+  try{t=t.normalize("NFD").replace(/[\u0300-\u036f]/g,"");}catch(e){}
+  return t.toLowerCase().replace(/[^a-z0-9]/g,"");
+}
+function ehNomeReservado(v){return normalizarNomeConta(v)==="oliver";}
+/* As flags ficam em variaveis privadas desta closure (nunca num
+   objeto global mutavel nem no localStorage) e os acessos sao
+   const: mexer no console (conta.admin=true, reatribuir
+   contaEhAdm) nao liga o ADM. A autoridade final continua sendo
+   o servidor, que reserva o nome e responde as flags. */
+const ADM_SERVIDOR=(function(){
+  var admin=false,devAllowed=false;
+  return Object.freeze({
+    ehAdm:function(){
+      return typeof conta!=="undefined"&&!!conta&&!!conta.token&&
+        (admin||devAllowed);
+    },
+    /* guarda as flags do servidor (conta.admin/conta.devAllowed,
+       com reserva para o nivel de cima); sem flag = sem ADM */
+    ler:function(dados){
+      var c=(dados&&dados.conta)||{};
+      admin=(c.admin===true)||(!!dados&&dados.admin===true);
+      devAllowed=(c.devAllowed===true)||
+        (!!dados&&dados.devAllowed===true)||admin;
+    },
+    welcome:function(msg){
+      admin=(msg.admin===true);
+      devAllowed=(msg.devAllowed===true)||admin;
+    },
+    limpar:function(){admin=false;devAllowed=false;}
+  });
+})();
+const contaEhAdm=ADM_SERVIDOR.ehAdm;
+const contaLerAdmServidor=ADM_SERVIDOR.ler;
 /* Configuração do Editor de Jogo (drops, preços, spawns e chefes):
    null = padrões embutidos. Pode vir do servidor (/api/config),
    do arquivo dados-editados.json importado ou deste navegador. */
@@ -14819,7 +14865,7 @@ function desenharJogador(){
   if(spriteEntidade(nomeSpriteJog,sx,sy+13,ALTURA_PERSONAGEM,player.dir,player.walkT,
        player.moving,player.swing>0,player.hurtTimer>0?0.55:0)){
     var rotYSpr=sy-(62+14*(TS-1));
-    nomeAcima(player.nome+" Lv. "+player.nivel,sx,rotYSpr,"#8dff6a",23);
+    nomeAcima((contaEhAdm()?"👑 ":"")+player.nome+" Lv. "+player.nivel,sx,rotYSpr,"#8dff6a",23);
     var bwS=52,bhS=8;
     R(sx-bwS/2-2,rotYSpr+5,bwS+4,bhS+4,"#000");
     R(sx-bwS/2,rotYSpr+7,bwS,bhS,"#3a0f0a");
@@ -14893,7 +14939,7 @@ function desenharJogador(){
   ctx.restore();
   // nome + nível + barrinha de vida, como RPG clássico
   var rotY=sy-(76+16*(TS-1))-bob;
-  nomeAcima(player.nome+" Lv. "+player.nivel,sx,rotY,"#8dff6a",23);
+  nomeAcima((contaEhAdm()?"👑 ":"")+player.nome+" Lv. "+player.nivel,sx,rotY,"#8dff6a",23);
   var bw=52,bh=8;
   R(sx-bw/2-2,rotY+5,bw+4,bh+4,"#000");
   R(sx-bw/2,rotY+7,bw,bh,"#3a0f0a");
@@ -16020,7 +16066,7 @@ function atualizarHUD(forcar){
   var agora=performance.now();
   if(!forcar&&agora-hudUltimoCompleto<120)return;
   hudUltimoCompleto=agora;
-  setTextoHud("pname",player.nome);
+  setTextoHud("pname",(contaEhAdm()?"👑 ":"")+player.nome);
   setTextoHud("plevel","Lv. "+formatarNumero(player.nivel));
   var info=skillPrincipalInfo(), sp=player.skills[maestriaDaClasse()], sd=player.skills.defesa;
   setTextoHud("pskills",info.icone+" "+sp.nivel+" · 🛡️ "+sd.nivel);
@@ -17052,7 +17098,7 @@ function renderOpcoes(body){
 function renderVisual(body){
   var bloco=el("div","cfgBloco");
   bloco.appendChild(el("h4",null,"Visual"));
-  bloco.appendChild(el("p","shopHint","Nome do personagem (aparece sobre a cabeça e no Status):"));
+  bloco.appendChild(el("p","shopHint","Nome do personagem (aparece sobre a cabeça e no Status). 👑 Oliver é reservado para a conta ADM:"));
   var row=el("div","nomeCfgRow");
   var input=document.createElement("input");
   input.type="text"; input.maxLength=16; input.value=player.nome;
@@ -17060,7 +17106,14 @@ function renderVisual(body){
   var btnSalvar=el("button","cfgBtn","Salvar nome"); btnSalvar.type="button";
   btnSalvar.style.flex="0 0 auto";
   btnSalvar.addEventListener("click",function(){
-    player.nome=sanitizarNome(input.value);
+    var novoNome=sanitizarNome(input.value);
+    if(ehNomeReservado(novoNome)&&!contaEhAdm()){
+      input.value=player.nome;
+      toast("👑 O nome Oliver é reservado para a conta ADM do dono do jogo.");
+      beep(220,0.15,"sine",0.05);
+      return;
+    }
+    player.nome=novoNome;
     input.value=player.nome;
     $("playerName").value=player.nome;
     salvar(); atualizarHUD();
@@ -17155,6 +17208,11 @@ function renderAtalhos(body){
    teleporte. Aberto pelo Menu (botão Desenvolvedor). */
 function devAberto(){return !$("dev").classList.contains("hidden");}
 function abrirDev(){
+  if(!contaEhAdm()){
+    toast("👑 O painel Desenvolvedor é só da conta ADM (Oliver).");
+    beep(220,0.15,"sine",0.05);
+    return;
+  }
   pararTreino(); limparMovimento();
   if(lojaAberta)fecharLoja();
   if(mapaAberto)fecharMapa();
@@ -17247,7 +17305,7 @@ function devBotao(texto,aoClicar,ativo,desabilitado){
   return b;
 }
 function renderDev(){
-  if(!player)return;
+  if(!player||!contaEhAdm())return;
   document.querySelectorAll("[data-devtab]").forEach(function(b){
     b.classList.toggle("ativo",b.getAttribute("data-devtab")===devAba);
   });
@@ -18282,7 +18340,7 @@ function onlineRenderEu(){
   if(!eu||!player)return;
   eu.textContent="";
   var b=document.createElement("b");
-  b.textContent=player.nome+" (você)";
+  b.textContent=(contaEhAdm()?"👑 ":"")+player.nome+" (você)";
   eu.appendChild(b);
   eu.appendChild(document.createTextNode(
     " · "+CLASSES[player.classe].face+" "+CLASSES[player.classe].nome+
@@ -18344,7 +18402,7 @@ function onlineRenderLista(){
     face.textContent=CLASSES[dados.classe].face;
     var meio=document.createElement("span");
     var nome=document.createElement("span"); nome.className="nome";
-    nome.textContent=dados.nome+(voce?" (você)":"")+" · Lv. "+formatarNumero(dados.level);
+    nome.textContent=(dados.admin?"👑 ":"")+dados.nome+(voce?" (você)":"")+" · Lv. "+formatarNumero(dados.level);
     var sub=document.createElement("span"); sub.className="sub";
     sub.textContent=CLASSES[dados.classe].nome+" · 📍 "+(dados.area||"—")+" · "+nomeAndar(dados.floor);
     meio.appendChild(nome); meio.appendChild(sub);
@@ -18363,7 +18421,7 @@ function onlineRenderLista(){
     return b;
   }
   lista.appendChild(linha({
-    id:"__voce__",nome:player.nome,classe:player.classe,level:player.nivel,
+    id:"__voce__",nome:player.nome,admin:contaEhAdm(),classe:player.classe,level:player.nivel,
     area:onlineAreaNome(),floor:onlineAndar(),
     desde:onlineConectado()?online.conectadoDesde:0
   },true));
@@ -18711,6 +18769,7 @@ function onlineSanitizarJogador(bruto){
     /* recebido em blocos do mapa -> px internos */
     x:deUnidade(clamp(num(bruto.x,0),0,MUNDO_UNIDADES)),
     y:deUnidade(clamp(num(bruto.y,0),0,MUNDO_UNIDADES)),
+    admin:(bruto.admin===true||bruto.devAllowed===true),
     hp:clamp(Math.round(num(bruto.hp,maxHp)),0,maxHp),
     maxHp:maxHp,
     dir:num(bruto.dir,0),
@@ -18799,16 +18858,24 @@ function contaRender(){
   var criar=document.getElementById("btnContaCriar");
   if(entrar)entrar.disabled=contaOcupado;
   if(criar)criar.disabled=contaOcupado;
+  var adm=contaEhAdm();
   var painel=document.getElementById("contaStatusPainel");
   if(painel)painel.textContent=conta.token
     ?"✅ Logado como "+(conta.personagemNome||conta.usuario||"")+
+      (adm?" 👑 ADM":"")+
       " — personagem salvo no servidor; você já entra online ao jogar."
     :"Você entra na conta antes de jogar; o personagem fica salvo no servidor.";
+  /* Desenvolvedor so para a conta ADM confirmada pelo servidor */
+  var btnDev=document.getElementById("btnDevCfg");
+  if(btnDev)btnDev.classList.toggle("hidden",!adm);
+  if(!adm&&typeof devAberto==="function"&&devAberto()&&
+     typeof fecharDev==="function")fecharDev();
   var nomeFixo=document.getElementById("playerName");
   if(nomeFixo&&conta.personagemNome)nomeFixo.value=conta.personagemNome;
   var linha=document.getElementById("contaLogadoLinha");
   if(linha)linha.textContent=conta.token
-    ?"✅ Conta: "+(conta.usuario||"")+" · personagem "+(conta.personagemNome||""):"";
+    ?"✅ Conta: "+(conta.usuario||"")+" · personagem "+(conta.personagemNome||"")+
+      (contaEhAdm()?" · 👑 ADM":""):"";
   var loginSrv=document.getElementById("loginServidor");
   if(loginSrv&&document.activeElement!==loginSrv&&!loginSrv.value)
     loginSrv.value=onlineCarregarUrl();
@@ -18881,6 +18948,7 @@ function contaVerificarSessao(){
       if(res.ok&&res.d.conta){
         conta.usuario=res.d.conta.usuario;
         conta.personagemNome=res.d.conta.personagemNome;
+        contaLerAdmServidor(res.d);
         conta.base=base;contaVerificada=true;
         contaSaveServidor=res.d.save||null;
         contaSalvarLocal();
@@ -18888,7 +18956,7 @@ function contaVerificarSessao(){
         return;
       }
       /* sessão vencida/inválida: volta para o login */
-      conta.token=null;contaVerificada=false;contaSaveServidor=null;
+      conta.token=null;ADM_SERVIDOR.limpar();contaVerificada=false;contaSaveServidor=null;
       contaSalvarLocal();contaRender();
       if(!running){
         atualizarEtapaInicio();
@@ -18925,6 +18993,7 @@ function contaAplicarLogin(dados,criou){
   conta.token=dados.token;
   conta.usuario=dados.conta.usuario;
   conta.personagemNome=dados.conta.personagemNome;
+  contaLerAdmServidor(dados);
   conta.base=contaBase();
   contaVerificada=true;contaErroVerificar=false;
   contaSaveServidor=dados.save||null;
@@ -18983,6 +19052,10 @@ function contaAcao(criar){
   if(!usuario||!senha){contaStatus("Preencha usuário e senha.");return;}
   if(criar&&senha.length<6){contaStatus("A senha precisa ter pelo menos 6 caracteres.");return;}
   if(criar&&!personagem){contaStatus("Escolha o nome do personagem para criar a conta.");return;}
+  if(criar&&ehNomeReservado(personagem)&&normalizarNomeConta(usuario)!=="oliver"){
+    contaStatus("👑 O nome Oliver é reservado para a conta do dono do jogo (ADM). Escolha outro nome para o seu personagem.");
+    return;
+  }
   var corpo={usuario:usuario,senha:senha,
     captchaId:conta.captchaId,
     captchaResposta:document.getElementById("contaCaptchaResposta").value};
@@ -19026,6 +19099,8 @@ function contaSair(){
     fetch(base+"/api/conta/sair",{method:"POST",
       headers:{"Authorization":"Bearer "+conta.token}}).catch(function(){});
   conta.token=null;conta.usuario=null;conta.personagemNome=null;
+  ADM_SERVIDOR.limpar();
+  if(typeof devAberto==="function"&&devAberto())fecharDev();
   contaVerificada=false;contaErroVerificar=false;contaSaveServidor=null;
   contaSalvarLocal();contaRender();
   if(estavaJogando){
@@ -19041,6 +19116,9 @@ function onlineReceber(texto){
   if(!msg||typeof msg!=="object"||typeof msg.type!=="string")return;
   if(msg.type==="welcome"){
     online.id=msg.id==null?null:String(msg.id);
+    /* ADM confirmado pelo servidor no welcome (sem flag = sem ADM) */
+    ADM_SERVIDOR.welcome(msg);
+    contaRender(); atualizarHUD();
     online.jogadores={}; online.selecionado=null;
     if(Array.isArray(msg.players))
       msg.players.slice(0,ONLINE_MAX_JOGADORES).forEach(function(p){onlineUpsert(p,false);});
@@ -19173,7 +19251,7 @@ function desenharJogadorRemoto(p){
     R(sx-11,sy-52,22,9,c.cor2);
   }
   var rotY=sy-(62+14*(TS-1));
-  nomeAcima(p.nome+" Lv. "+p.level,sx,rotY,"#a8d4ff",23);
+  nomeAcima((p.admin?"👑 ":"")+p.nome+" Lv. "+p.level,sx,rotY,p.admin?"#ffd977":"#a8d4ff",23);
   var bw=52,bh=8;
   R(sx-bw/2-2,rotY+5,bw+4,bh+4,"#000");
   R(sx-bw/2,rotY+7,bw,bh,"#0a1a2a");

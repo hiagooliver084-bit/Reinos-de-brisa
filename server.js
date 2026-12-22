@@ -201,6 +201,7 @@ async function iniciarBanco() {
         expira: s.expira == null ? null : Number(s.expira) };
     configPublicada = config.length ? jsonbValor(config[0].valor) : null;
     if (wl.length) whitelist = wl.map((r) => String(r.nome));
+    garantirDonoWhitelist();
     dbPronto = true;
     console.log('Persistência: Postgres conectado (' + db.tipo + '), ' +
       Object.keys(dados.contas).length + ' conta(s) carregada(s) do banco.');
@@ -245,7 +246,23 @@ const saveWhitelist = () => {
   if (db && dbPronto) { dbEnfileirar(queriesWhitelist, 'whitelist'); return; }
   try { fs.writeFileSync(WL_FILE, JSON.stringify({ names: whitelist }, null, 2)); } catch (_) {}
 };
-const devAllowed = (name) => whitelist.some((n) => n.toLowerCase() === String(name || '').toLowerCase());
+// Conta do dono: login "Oliver" (maiúsculas/espaços não importam).
+// O nome de personagem Oliver é reservado só para essa conta, e ela
+// tem ADM/Desenvolvedor sempre — o servidor decide, não o cliente.
+const DONO_USUARIO = 'oliver';
+const normalizarNome = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .trim().replace(/\s+/g, ' ').toLowerCase();
+const nomeReservadoDono = (n) => normalizarNome(n) === DONO_USUARIO;
+const ehDono = (usuario) => normalizarNome(usuario) === DONO_USUARIO;
+function garantirDonoWhitelist() {
+  if (!whitelist.some((n) => nomeReservadoDono(n))) whitelist.unshift('Oliver');
+}
+garantirDonoWhitelist();
+// Desenvolvedor: dono sempre; demais só se o personagem estiver na
+// whitelist E a conexão estiver logada na conta dona daquele personagem
+// (sem login, ninguém ganha Desenvolvedor só usando um nome).
+const devAllowed = (name, usuario) => ehDono(usuario) ||
+  (!!usuario && whitelist.some((n) => normalizarNome(n) === normalizarNome(name)));
 
 // Configuração do Editor de Jogo: publicada em /editor, guardada em
 // dados-editados.json e entregue ao jogo (GET /api/config + welcome +
@@ -379,6 +396,7 @@ function publicPlayer(p) {
     maxHp: Math.round(p.maxHp),
     dir: p.dir,
     moving: p.moving,
+    admin: !!p.adminConta,
     onlineSince: p.onlineSince,
   };
 }
@@ -572,7 +590,12 @@ function onTextMessage(conn, text) {
       const conta = sessao && sessao.expira >= Date.now() ? dados.contas[sessao.usuario] : null;
       if (conta) { conn.usuario = sessao.usuario; name = conta.personagemNome; }
     }
+    if (nomeReservadoDono(name) && !ehDono(conn.usuario)) {
+      sendJson(conn, { type: 'announce', text: 'O nome Oliver é reservado para o dono do servidor. Entre com outra conta/personagem.' });
+      return closeConnection(conn, 1008, 'nome reservado');
+    }
     conn.name = name;
+    conn.adminConta = ehDono(conn.usuario);
     conn.class = classeId(msg.class);
     conn.level = Math.round(clampNumber(msg.level, LIMITS.levelMin, LIMITS.levelMax, 1));
     conn.floor = Math.round(clampNumber(msg.floor, LIMITS.floorMin, LIMITS.floorMax, 0));
@@ -590,7 +613,8 @@ function onTextMessage(conn, text) {
     sendJson(conn, {
       type: 'welcome',
       id: conn.id,
-      devAllowed: devAllowed(conn.name),
+      devAllowed: devAllowed(conn.name, conn.usuario),
+      admin: ehDono(conn.usuario),
       config: configPublicada,
       players: [...players.values()].map(publicPlayer),
     });
@@ -625,7 +649,8 @@ function onTextMessage(conn, text) {
   }
 
   if (msg.type === 'save') { // personagem da conta, salvo no servidor
-    if (conn.usuario && dados.contas[conn.usuario] && saveValido(msg.save)) {
+    if (conn.usuario && dados.contas[conn.usuario] && saveValido(msg.save) &&
+        !(nomeReservadoDono(msg.save.nome) && !ehDono(conn.usuario))) {
       const agora = Date.now();
       if (!conn.ultimoSaveEm || agora - conn.ultimoSaveEm > 3000) {
         conn.ultimoSaveEm = agora;
@@ -772,7 +797,8 @@ function contaDaSessao(req) {
   return conta ? { usuario: sessao.usuario, conta, hash } : null;
 }
 function contaPublica(usuario, conta) {
-  return { usuario, personagemNome: conta.personagemNome, criadoEm: conta.criadoEm,
+  return { usuario, personagemNome: conta.personagemNome, admin: ehDono(usuario),
+    devAllowed: devAllowed(conta.personagemNome, usuario), criadoEm: conta.criadoEm,
     ultimoLogin: conta.ultimoLogin || null, temSave: !!conta.save,
     nivel: conta.save && conta.save.nivel || null, classe: conta.save && conta.save.classe || null };
 }
@@ -1002,8 +1028,11 @@ const server = http.createServer(async (req, res) => {
     if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
     let body = {};
     try { body = JSON.parse(await readBody(req)) || {}; } catch { /* corpo inválido */ }
-    if (body.add && !devAllowed(body.add)) whitelist.push(sanitizeText(body.add, 40));
-    if (body.remove) whitelist = whitelist.filter((n) => n.toLowerCase() !== String(body.remove).toLowerCase());
+    if (body.add && !whitelist.some((n) => normalizarNome(n) === normalizarNome(body.add)))
+      whitelist.push(sanitizeText(body.add, 40));
+    if (body.remove && !nomeReservadoDono(body.remove))
+      whitelist = whitelist.filter((n) => normalizarNome(n) !== normalizarNome(body.remove));
+    garantirDonoWhitelist();
     saveWhitelist();
     return sendHttpJson(res, 200, { names: whitelist });
   }
@@ -1080,6 +1109,7 @@ const server = http.createServer(async (req, res) => {
     if (!(await captchaOk(body, ipDe(req)))) { registrarFalha(chave); return sendHttpJson(res, 400, { erro: 'captcha errado ou vencido; tente o novo', captcha: novoCaptcha() }); }
     const uKey = usuario.toLowerCase();
     if (dados.contas[uKey]) { registrarFalha(chave); return sendHttpJson(res, 409, { erro: 'esse usuário já existe; entre com sua senha ou escolha outro' }); }
+    if (nomeReservadoDono(personagemNome) && !ehDono(uKey)) { registrarFalha(chave); return sendHttpJson(res, 403, { erro: 'O nome Oliver é reservado para o dono do servidor. Escolha outro nome para o personagem.' }); }
     if (nomeEmUso(personagemNome, uKey)) { registrarFalha(chave); return sendHttpJson(res, 409, { erro: 'já existe um personagem com esse nome' }); }
     const salt = crypto.randomBytes(16).toString('hex');
     dados.contas[uKey] = { usuario, salt, hash: hashSenha(body.senha, salt), personagemNome,
@@ -1159,7 +1189,7 @@ const server = http.createServer(async (req, res) => {
     if (body.formato !== 'reinos-de-brisa-backup' || !body.dados || typeof body.dados.contas !== 'object')
       return sendHttpJson(res, 400, { erro: 'esse arquivo não é um backup do Reinos de Brisa' });
     dados = { contas: body.dados.contas || {}, sessoes: {}, historico: Array.isArray(body.dados.historico) ? body.dados.historico : [] };
-    if (Array.isArray(body.whitelist)) { whitelist = body.whitelist.map(String); saveWhitelist(); }
+    if (Array.isArray(body.whitelist)) { whitelist = body.whitelist.map(String); garantirDonoWhitelist(); saveWhitelist(); }
     configPublicada = body.config ? validarConfig(body.config) : null;
     salvarConfig();
     registrarHistorico('backup-importado', Object.keys(dados.contas).length + ' contas');
