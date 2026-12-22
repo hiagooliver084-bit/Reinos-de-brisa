@@ -1,7 +1,8 @@
 # Reinos de Brisa — servidor do online básico
 
-Pacote pronto para rodar no seu PC ou celular, sem instalar nada além do Node.js
-(não tem dependências). Ele **não publica nada sozinho** e não gasta dinheiro:
+Pacote pronto para rodar no seu PC ou celular só com Node.js (a única
+dependência é o driver do banco, instalado pelo Render; sem banco, roda
+sem instalar nada). Ele **não publica nada sozinho** e não gasta dinheiro:
 só funciona onde você ligar, enquanto a janela estiver aberta.
 
 ## O que ele faz
@@ -121,12 +122,14 @@ No Termux (celular servidor): `pkg install cloudflared` e o mesmo comando do pas
 - **Painel (`/painel`)**: jogadores online, inventário só no painel, contas
   criadas, whitelist do Desenvolvedor, histórico de alterações e
   **exportar/importar backup JSON** (contas + edições + whitelist).
-- **Persistência honesta**: os dados ficam em arquivo JSON no servidor
-  (`dados.json` + `dados-editados.json`). No **Render free o disco é
-  temporário** — contas e edições podem se perder em redeploy/reinício do
-  serviço. Exporte o backup no painel regularmente. O próximo passo, quando
-  quiser, é ligar um banco grátis (ex.: Neon/Supabase free) para não perder
-  nada; por enquanto o backup é a rede de segurança.
+- **Persistência**: com `DATABASE_URL` definida (Postgres grátis do Neon,
+  passo a passo abaixo), contas/personagens, sessões, edições do editor,
+  whitelist e histórico ficam **no banco**, fora do Render — dormir,
+  reiniciar e redeploy não apagam nada. As tabelas são criadas sozinhas na
+  primeira subida e os dados do arquivo local são migrados se o banco
+  estiver vazio. Sem `DATABASE_URL`, continua em arquivo JSON local
+  (`dados.json` + `dados-editados.json`) — no Render free o disco é
+  temporário, então sem banco exporte o backup no painel regularmente.
 - **Render free dorme**: após ~15 minutos sem ninguém, o serviço dorme e o
   primeiro jogador espera cerca de 1 minuto para ele acordar. Depois funciona
   normal. É o preço do grátis sem cartão.
@@ -148,5 +151,31 @@ Nada foi publicado por você: estes passos são seus, quando quiser.
    jogo em `/`, painel em `/painel`, editor em `/editor`. Quem abrir o link
    já joga com o servidor certo preenchido no Online.
 6. De tempos em tempos, entre no `/painel` e **exporte o backup JSON**.
+
+## Banco grátis no Neon (para não perder contas/edições) — o que VOCÊ faz
+
+O servidor já está preparado: falta só criar o banco e colar o endereço
+dele no Render. Grátis, sem CNPJ e sem cartão.
+
+1. Entre em **neon.tech** e crie a conta com **Continue with GitHub**
+   (a mesma conta do GitHub do jogo).
+2. Crie um projeto novo (**New Project**), nome `reinos-de-brisa`, plano
+   **Free**. Região: qualquer uma (a mais perto, se aparecer).
+3. Na tela do projeto, copie a **connection string** (começa com
+   `postgresql://...`). É a senha do banco: **não mande para ninguém**,
+   nem em print.
+4. No **Render**, abra seu serviço `reinos-de-brisa` → **Environment** →
+   **Add Environment Variable**:
+   - **Key:** `DATABASE_URL`
+   - **Value:** cole a connection string do Neon
+5. Se ainda não definiu, adicione também `ADMIN_TOKEN` com sua senha do
+   painel/editor.
+6. **Save Changes** e espere o redeploy terminar (status **Live**).
+   Na primeira subida ele cria as tabelas sozinho. Para conferir, abra
+   `https://reinos-de-brisa.onrender.com/healthz`: tem que mostrar
+   `"banco":"postgres"`.
+
+Pronto: pode dormir, reiniciar e atualizar que contas, personagens e
+suas edições continuam guardados no Neon.
 
 Rodar local continua igual: `node server.js` e abrir `http://localhost:8787/`.

@@ -1,9 +1,16 @@
 {
-  "name": "reinos-de-brisa-servidor",
-  "version": "2.0.0",
-  "private": true,
-  "description": "Servidor do Reinos de Brisa: jogo, contas com captcha, painel e editor (mapa/monstros/itens/sprites). Node puro, zero dependências.",
-  "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" }
+    "dependencies": {
+        "pg": "8.23.1"
+    },
+    "description": "Servidor do Reinos de Brisa: jogo, contas com captcha, painel e editor (mapa/monstros/itens/sprites). Persist\u00eancia em Postgres/Neon via DATABASE_URL, com arquivo JSON local como reserva.",
+    "engines": {
+        "node": ">=18"
+    },
+    "main": "server.js",
+    "name": "reinos-de-brisa-servidor",
+    "private": true,
+    "scripts": {
+        "start": "node server.js"
+    },
+    "version": "2.1.0"
 }

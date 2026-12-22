@@ -8,21 +8,25 @@
  * publicados em dados-editados.json e entregues ao jogo sem trocar o HTML)
  * e whitelist do Desenvolvedor. Inventário/equipamentos/moedas chegam no campo
  * "admin" e ficam SÓ no painel — nunca são repassados aos outros jogadores.
- * Node.js puro, ZERO dependências: HTTP + WebSocket (RFC 6455) da biblioteca padrão.
+ * HTTP + WebSocket (RFC 6455) da biblioteca padrão do Node; única
+ * dependência opcional é o driver "pg" do banco (reserva: API HTTP do Neon).
  * Não publica nada sozinho: só escuta na porta escolhida, onde você ligar.
  *
  * Contas de jogadores (usuário+senha com scrypt, captcha próprio,
  * personagem salvo no servidor), painel /painel e editor /editor
  * (mapa, monstros, itens, sprites, drops, preços, spawns, chefes).
  * Pronto para Render free: PORT do ambiente, bind 0.0.0.0,
- * /healthz, render.yaml. ATENÇÃO: no Render free o disco é
- * temporário — contas/edições podem se perder em redeploy/reinício;
- * exporte o backup JSON no painel. Banco grátis é o próximo passo.
+ * /healthz, render.yaml. Persistência: com DATABASE_URL (Postgres
+ * grátis do Neon, login com GitHub), contas/personagens, sessões,
+ * config do editor, whitelist e histórico ficam no banco e sobrevivem
+ * a redeploy/reinício do Render free (disco temporário). Sem
+ * DATABASE_URL, continua em arquivo JSON local (dev/offline).
  *
  * Rodar: node server.js
  * Variáveis opcionais: PORT (padrão 8787), ADMIN_TOKEN (senha do painel;
  * sem ela, nasce um token novo a cada vez que liga, mostrado no terminal),
- * MAX_PLAYERS (padrão 100).
+ * MAX_PLAYERS (padrão 100), DATABASE_URL (Postgres/Neon; nunca é
+ * mostrada em log nem em resposta).
  */
 const http = require('node:http');
 const crypto = require('node:crypto');
@@ -35,6 +39,177 @@ const MAX_PLAYERS = Math.max(1, Number(process.env.MAX_PLAYERS) || 100);
 const TURNSTILE_SECRET = process.env.TURNSTILE_SECRET || '';
 const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY || '';
 const STARTED_AT = Date.now();
+const DATABASE_URL = process.env.DATABASE_URL || '';
+
+// ------------------------------------------------- banco (Postgres/Neon)
+// Com DATABASE_URL: contas, sessões, config do editor, whitelist e
+// histórico vão para o Postgres (tabelas criadas sozinhas na primeira
+// subida; dados do arquivo local são migrados se o banco estiver
+// vazio). Sem DATABASE_URL — ou se o banco não responder — o servidor
+// continua em arquivo JSON, sem quebrar. A URL do banco nunca aparece
+// em log nem em resposta. Driver: pacote "pg" quando instalado; sem
+// ele, usa a API SQL-over-HTTP do próprio Neon (zero dependência),
+// para o Render não depender do build instalar pacotes.
+let db = null;        // { tipo: 'pg', pool } | { tipo: 'neon-http', endpoint }
+let dbPronto = false; // true depois de conectar, criar tabelas e carregar
+let dbFila = Promise.resolve();
+function erroSemSegredo(err) {
+  let msg = String((err && err.message) || err || 'erro desconhecido');
+  if (DATABASE_URL) msg = msg.split(DATABASE_URL).join('[DATABASE_URL]');
+  try {
+    const u = new URL(DATABASE_URL);
+    if (u.password) msg = msg.split(decodeURIComponent(u.password)).join('[senha]');
+  } catch (_) {}
+  return msg.slice(0, 300);
+}
+function criarDb() {
+  let host = '';
+  try { host = new URL(DATABASE_URL).hostname; } catch (_) {}
+  try {
+    const { Pool } = require('pg');
+    const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+    return { tipo: 'pg', pool: new Pool({
+      connectionString: DATABASE_URL, max: 3,
+      connectionTimeoutMillis: 10000, idleTimeoutMillis: 30000,
+      ssl: local ? false : { rejectUnauthorized: false },
+    }) };
+  } catch (_) { /* sem o pacote pg: tenta a API HTTP do Neon */ }
+  const endpoint = process.env.NEON_SQL_ENDPOINT ||
+    (host.endsWith('.neon.tech') ? 'https://api.' + host.split('.').slice(1).join('.') + '/sql' : '');
+  if (!endpoint) throw new Error('driver pg não instalado e DATABASE_URL não é do Neon');
+  return { tipo: 'neon-http', endpoint };
+}
+async function dbQuery(text, params = []) {
+  if (db.tipo === 'pg') return (await db.pool.query(text, params)).rows;
+  const r = await fetch(db.endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Neon-Connection-String': DATABASE_URL },
+    body: JSON.stringify({ query: text, params }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error('Neon HTTP ' + r.status + (j && j.message ? ': ' + j.message : ''));
+  return (j && j.rows) || [];
+}
+// Lote transacional: ou grava tudo, ou nada (concorrência básica:
+// escritas passam por uma fila, uma de cada vez, nesta instância).
+async function dbBatch(queries) {
+  if (!queries.length) return;
+  if (db.tipo === 'pg') {
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const q of queries) await client.query(q.text, q.params);
+      await client.query('COMMIT');
+    } catch (e) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+      throw e;
+    } finally { client.release(); }
+    return;
+  }
+  const r = await fetch(db.endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Neon-Connection-String': DATABASE_URL },
+    body: JSON.stringify({ queries: queries.map((q) => ({ query: q.text, params: q.params })) }),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!r.ok) {
+    const j = await r.json().catch(() => null);
+    throw new Error('Neon HTTP ' + r.status + (j && j.message ? ': ' + j.message : ''));
+  }
+}
+function dbEnfileirar(montarQueries, rotulo) {
+  if (!db || !dbPronto) return;
+  dbFila = dbFila
+    .then(() => dbBatch(montarQueries()))
+    .catch((e) => console.log('banco: erro ao gravar ' + rotulo + ':', erroSemSegredo(e)));
+}
+const jsonbParam = (v) => (v == null ? null : JSON.stringify(v));
+const jsonbValor = (v) => {
+  if (v == null) return null;
+  if (typeof v === 'string') { try { return JSON.parse(v); } catch (_) { return null; } }
+  return v;
+};
+function queriesDados() {
+  const qs = [
+    { text: 'DELETE FROM reinos_sessoes', params: [] },
+    { text: 'DELETE FROM reinos_contas', params: [] },
+    { text: 'DELETE FROM reinos_historico', params: [] },
+  ];
+  for (const [u, c] of Object.entries(dados.contas))
+    qs.push({ text: 'INSERT INTO reinos_contas (usuario, usuario_exibicao, salt, hash, personagem_nome, save, criado_em, ultimo_login, atualizado_em) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9)',
+      params: [u, c.usuario || u, c.salt || '', c.hash || '', c.personagemNome || u,
+        jsonbParam(c.save), c.criadoEm || null, c.ultimoLogin || null, c.atualizadoEm || null] });
+  for (const [h, s] of Object.entries(dados.sessoes))
+    qs.push({ text: 'INSERT INTO reinos_sessoes (hash, usuario, criada_em, expira) VALUES ($1,$2,$3,$4)',
+      params: [h, s.usuario, s.criadaEm || null, s.expira || null] });
+  for (const h of [...dados.historico].reverse())
+    qs.push({ text: 'INSERT INTO reinos_historico (em, acao, detalhe) VALUES ($1,$2,$3)',
+      params: [h.em || '', h.acao || '', h.detalhe || ''] });
+  return qs;
+}
+function queriesConfig() {
+  if (!configPublicada) return [{ text: 'DELETE FROM reinos_config', params: [] }];
+  return [{ text: 'INSERT INTO reinos_config (id, valor) VALUES (1, $1::jsonb) ON CONFLICT (id) DO UPDATE SET valor = EXCLUDED.valor',
+    params: [JSON.stringify(configPublicada)] }];
+}
+function queriesWhitelist() {
+  const qs = [{ text: 'DELETE FROM reinos_whitelist', params: [] }];
+  whitelist.forEach((nome, i) =>
+    qs.push({ text: 'INSERT INTO reinos_whitelist (pos, nome) VALUES ($1,$2)', params: [i, nome] }));
+  return qs;
+}
+async function iniciarBanco() {
+  if (!DATABASE_URL) {
+    console.log('Persistência: arquivo JSON local (sem DATABASE_URL).');
+    return;
+  }
+  try {
+    db = criarDb();
+    await dbBatch([
+      { text: 'CREATE TABLE IF NOT EXISTS reinos_contas (usuario TEXT PRIMARY KEY, usuario_exibicao TEXT, salt TEXT, hash TEXT, personagem_nome TEXT, save JSONB, criado_em BIGINT, ultimo_login BIGINT, atualizado_em BIGINT)', params: [] },
+      { text: 'CREATE TABLE IF NOT EXISTS reinos_sessoes (hash TEXT PRIMARY KEY, usuario TEXT, criada_em BIGINT, expira BIGINT)', params: [] },
+      { text: 'CREATE TABLE IF NOT EXISTS reinos_historico (id BIGSERIAL PRIMARY KEY, em TEXT, acao TEXT, detalhe TEXT)', params: [] },
+      { text: 'CREATE TABLE IF NOT EXISTS reinos_config (id INT PRIMARY KEY, valor JSONB)', params: [] },
+      { text: 'CREATE TABLE IF NOT EXISTS reinos_whitelist (pos INT PRIMARY KEY, nome TEXT)', params: [] },
+    ]);
+    const [contas, sessoes, historico, config, wl] = await Promise.all([
+      dbQuery('SELECT usuario, usuario_exibicao, salt, hash, personagem_nome, save, criado_em, ultimo_login, atualizado_em FROM reinos_contas'),
+      dbQuery('SELECT hash, usuario, criada_em, expira FROM reinos_sessoes'),
+      dbQuery('SELECT em, acao, detalhe FROM reinos_historico ORDER BY id DESC LIMIT 200'),
+      dbQuery('SELECT valor FROM reinos_config WHERE id = 1'),
+      dbQuery('SELECT nome FROM reinos_whitelist ORDER BY pos'),
+    ]);
+    const bancoVazio = !contas.length && !config.length && !wl.length;
+    if (bancoVazio) {
+      // Primeira vez: migra o que houver nos arquivos locais.
+      dbPronto = true;
+      await dbBatch([...queriesDados(), ...queriesConfig(), ...queriesWhitelist()]);
+      console.log('Persistência: Postgres conectado (' + db.tipo + '), tabelas criadas e dados do arquivo migrados.');
+      return;
+    }
+    dados = { contas: {}, sessoes: {}, historico: historico.map((h) => ({ em: h.em, acao: h.acao, detalhe: h.detalhe })) };
+    for (const c of contas)
+      dados.contas[c.usuario] = { usuario: c.usuario_exibicao || c.usuario, salt: c.salt, hash: c.hash,
+        personagemNome: c.personagem_nome, save: jsonbValor(c.save),
+        criadoEm: c.criado_em == null ? null : Number(c.criado_em),
+        ultimoLogin: c.ultimo_login == null ? null : Number(c.ultimo_login),
+        atualizadoEm: c.atualizado_em == null ? null : Number(c.atualizado_em) };
+    for (const s of sessoes)
+      dados.sessoes[s.hash] = { usuario: s.usuario,
+        criadaEm: s.criada_em == null ? null : Number(s.criada_em),
+        expira: s.expira == null ? null : Number(s.expira) };
+    configPublicada = config.length ? jsonbValor(config[0].valor) : null;
+    if (wl.length) whitelist = wl.map((r) => String(r.nome));
+    dbPronto = true;
+    console.log('Persistência: Postgres conectado (' + db.tipo + '), ' +
+      Object.keys(dados.contas).length + ' conta(s) carregada(s) do banco.');
+  } catch (e) {
+    db = null; dbPronto = false;
+    console.log('Persistência: banco não respondeu (' + erroSemSegredo(e) +
+      '); seguindo em arquivo JSON local nesta subida.');
+  }
+}
 
 const LIMITS = {
   nameMax: 24,
@@ -66,7 +241,10 @@ function classeId(v) {
 const WL_FILE = path.join(__dirname, 'whitelist.json');
 let whitelist = ['Oliver'];
 try { const w = JSON.parse(fs.readFileSync(WL_FILE, 'utf8')); if (Array.isArray(w.names)) whitelist = w.names.map(String); } catch (_) {}
-const saveWhitelist = () => { try { fs.writeFileSync(WL_FILE, JSON.stringify({ names: whitelist }, null, 2)); } catch (_) {} };
+const saveWhitelist = () => {
+  if (db && dbPronto) { dbEnfileirar(queriesWhitelist, 'whitelist'); return; }
+  try { fs.writeFileSync(WL_FILE, JSON.stringify({ names: whitelist }, null, 2)); } catch (_) {}
+};
 const devAllowed = (name) => whitelist.some((n) => n.toLowerCase() === String(name || '').toLowerCase());
 
 // Configuração do Editor de Jogo: publicada em /editor, guardada em
@@ -129,6 +307,7 @@ function validarConfig(c) {
   return limpa;
 }
 function salvarConfig() {
+  if (db && dbPronto) { dbEnfileirar(queriesConfig, 'config do editor'); return true; }
   try {
     if (configPublicada) {
       const tmp = CONFIG_FILE + '.tmp';
@@ -487,9 +666,9 @@ setInterval(() => {
 
 
 // ------------------------------------------------- contas de jogadores
-// Persistência em dados.json (contas, sessões, histórico). No Render
-// free o disco é temporário: backup JSON pelo painel é a rede de
-// segurança até ligar um banco grátis.
+// Persistência em dados.json (contas, sessões, histórico) quando não
+// há DATABASE_URL; com banco, salvarDados() grava no Postgres (fila
+// serializada) e o arquivo vira só a fonte da migração inicial.
 const DADOS_FILE = path.join(__dirname, 'dados.json');
 let dados = { contas: {}, sessoes: {}, historico: [] };
 try {
@@ -501,6 +680,7 @@ function salvarDados() {
   if (dadosTimer) return;
   dadosTimer = setTimeout(() => {
     dadosTimer = null;
+    if (db && dbPronto) { dbEnfileirar(queriesDados, 'contas/sessões/histórico'); return; }
     try {
       const tmp = DADOS_FILE + '.tmp';
       fs.writeFileSync(tmp, JSON.stringify(dados));
@@ -835,6 +1015,7 @@ const server = http.createServer(async (req, res) => {
       phase: 1,
       playersOnline: players.size,
       maxPlayers: MAX_PLAYERS,
+      banco: dbPronto ? 'postgres' : 'arquivo',
       uptimeSeconds: Math.floor((Date.now() - STARTED_AT) / 1000),
     });
   }
@@ -958,7 +1139,10 @@ const server = http.createServer(async (req, res) => {
     return sendHttpJson(res, 200, { ok: true,
       contas: Object.entries(dados.contas).map(([u, c]) => ({ ...contaPublica(u, c), online: onlineNomes.has(u) })),
       historico: dados.historico.slice(0, 60),
-      avisoDisco: 'No Render free o disco é temporário: contas e edições podem se perder em redeploy/reinício. Exporte o backup JSON regularmente.' });
+      banco: dbPronto ? 'postgres' : 'arquivo',
+      avisoDisco: dbPronto
+        ? 'Banco Postgres ligado: contas e edições ficam guardadas fora do Render e sobrevivem a redeploy/reinício. O backup JSON continua disponível por segurança.'
+        : 'Sem banco ligado: no Render free o disco é temporário e contas/edições podem se perder em redeploy/reinício. Ligue o Neon (DATABASE_URL) ou exporte o backup JSON regularmente.' });
   }
   if (path === '/api/admin/backup' && req.method === 'GET') {
     if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
@@ -1081,10 +1265,19 @@ server.on('upgrade', (req, socket) => {
   socket.on('error', () => closeConnection(conn));
 });
 
-server.listen(PORT, '0.0.0.0', () => {
+// Ao desligar (redeploy do Render manda SIGTERM), espera a fila do
+// banco terminar para não perder a última gravação.
+process.on('SIGTERM', () => {
+  dbFila.finally(() => process.exit(0));
+  setTimeout(() => process.exit(0), 8000).unref();
+});
+
+// Carrega o banco (se houver) antes de aceitar jogadores, para ninguém
+// entrar com dados velhos enquanto a leitura não termina.
+iniciarBanco().finally(() => server.listen(PORT, '0.0.0.0', () => {
   console.log(`Reinos de Brisa — online básico na porta ${PORT}`);
   console.log(`Jogo:   http://localhost:${PORT}/  (abra no navegador para jogar)`);
   console.log(`Painel: http://localhost:${PORT}/painel`);
   console.log(`Editor: http://localhost:${PORT}/editor  (mapa, monstros, itens, sprites, drops, preços, spawns e chefes — mesmo token do painel)`);
   if (!process.env.ADMIN_TOKEN) console.log(`Token do painel (guarde, não compartilhe): ${ADMIN_TOKEN}`);
-});
+}));

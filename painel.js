@@ -99,7 +99,7 @@ ul.compacto{margin:6px 0;padding-left:18px;line-height:1.55}
 <p class="muted" id="avisoDisco"></p>
 <div id="contas"><span class="muted">Carregando…</span></div>
 <h3>💾 Backup (contas + edições + whitelist)</h3>
-<p class="muted">No Render free o disco é temporário: contas e edições podem se perder em redeploy/reinício. Exporte o backup regularmente e importe aqui se precisar restaurar.</p>
+<p class="muted">Com o banco Neon ligado (DATABASE_URL no Render), contas e edições ficam guardadas fora do servidor e sobrevivem a redeploy/reinício. Sem banco, o disco do Render free é temporário. O backup JSON abaixo continua valendo como segurança extra.</p>
 <div class="row">
 <button id="backupExportar" type="button">⬇ Exportar backup JSON</button>
 <label>Importar backup <input id="backupArquivo" type="file" accept="application/json"></label>

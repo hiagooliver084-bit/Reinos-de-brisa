@@ -1,16 +1,19 @@
 # Reinos de Brisa — pronto para o Render (plano free, sem cartão/CNPJ)
 # No Render: New > Blueprint (ou Web Service) apontando para este
-# repositório/pasta. Defina ADMIN_TOKEN nas Environment Variables.
+# repositório/pasta. Defina ADMIN_TOKEN e DATABASE_URL (Neon) nas
+# Environment Variables — veja o passo a passo no README.
 services:
   - type: web
     name: reinos-de-brisa
     env: node
     plan: free
-    buildCommand: "true"
+    buildCommand: npm install
     startCommand: node server.js
     healthCheckPath: /healthz
     envVars:
       - key: ADMIN_TOKEN
+        sync: false
+      - key: DATABASE_URL
         sync: false
       - key: MAX_PLAYERS
         value: "100"
