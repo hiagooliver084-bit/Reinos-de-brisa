@@ -38,6 +38,19 @@ button{font-family:inherit;cursor:pointer;color:inherit}
   border-radius:9px;background:rgba(74,52,16,.72);color:#ffe3a1;font:700 11.5px/1.25 inherit;
   text-align:left;cursor:pointer}
 #rotaChip:active{transform:scale(.98)}
+#missaoChip{display:block;width:100%;margin-top:5px;padding:5px 8px;border:1px solid rgba(159,232,112,.55);
+  border-radius:9px;background:rgba(38,66,28,.78);color:#dcffc4;font:700 11.5px/1.25 inherit;
+  text-align:left;cursor:pointer}
+#missaoChip:active{transform:scale(.98)}
+body.hud-minima #missaoChip{font-size:10.5px;padding:4px 6px}
+.missaoSec{font-family:VT323,monospace;font-size:21px;color:#ffd977;margin:14px 0 2px}
+.missaoBarra{height:8px;background:rgba(0,0,0,.55);border:1px solid #6b5636;margin:5px 0 2px}
+.missaoBarra i{display:block;height:100%;background:linear-gradient(90deg,#57c94e,#b7e26b)}
+.missaoBtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.missaoBtns button{min-height:40px;border-radius:3px;border:2px solid #6b5636;background:rgba(24,18,10,.92);
+  color:#ffe9b0;font-weight:900;font-size:13px;padding:5px 10px}
+.missaoBtns button:disabled{opacity:.45}
+.missaoBtns button.aceitar{background:linear-gradient(180deg,#43a854,#256b31);color:#fff;border-color:#ffe9a8}
 body.hud-minima #rotaChip{font-size:10.5px;padding:4px 6px}
 #zone{color:#e8dcbc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}
 /* barra de menu — topo direito */
@@ -1135,11 +1148,13 @@ body.hud-minima.layout-horizontal .promptBtn{bottom:calc(18px + 130px * var(--hu
     <div class="bar" id="xpBar"><i id="xpFill"></i><span id="xpText"></span></div>
     <div id="statsMeta"><span id="zone">Praia dos Novatos</span><span id="pskills"></span></div>
     <button id="rotaChip" type="button" class="hidden" title="Toque para andar até a próxima cidade da rota"></button>
+    <button id="missaoChip" type="button" class="hidden" title="Missão ativa — toque para ver o objetivo"></button>
     <div id="fpsHud" class="hidden" aria-hidden="true"></div>
   </div>
 
   <nav id="topMenu" class="panel" aria-label="Menu do jogo">
     <button class="menuBtn" id="btnMapa" title="Mapa (M)"><span class="ico">🗺️</span><span class="lbl">Mapa</span></button>
+    <button class="menuBtn" id="btnMissoes" title="Missões — liberar cidades e zonas de caça"><span class="ico">📜</span><span class="lbl">Missões</span></button>
     <button class="menuBtn" id="btnInv" title="Bolsa / inventário (I)"><span class="ico">🎒</span><span class="lbl">Bolsa</span></button>
     <button class="menuBtn" id="btnSkills" title="Habilidades (K)"><span class="ico">🏋️</span><span class="lbl">Habilidades</span></button>
     <button class="menuBtn" id="btnLoja" title="Loja do mercador (F perto dele)"><span class="ico">🛒</span><span class="lbl">Loja</span></button>
@@ -1218,6 +1233,12 @@ body.hud-minima.layout-horizontal .promptBtn{bottom:calc(18px + 130px * var(--hu
     <p class="shopHint" id="shopHint"></p>
   </div>
 
+  <div id="missoes" class="panel sidePanel hidden" aria-label="Painel de missões">
+    <h3>📜 Missões <button class="panelClose" id="btnCloseMissoes" aria-label="Fechar missões">✕</button></h3>
+    <p class="shopHint" id="missoesHint" style="margin:2px 0 4px"></p>
+    <div id="missoesBody"></div>
+  </div>
+
   <div id="onlinePanel" class="panel sidePanel hidden" aria-label="Painel Online">
     <h3>🌐 Online <button class="panelClose" id="btnCloseOnline" aria-label="Fechar painel Online">✕</button></h3>
     <div class="onlineStatus">
@@ -1288,15 +1309,16 @@ body.hud-minima.layout-horizontal .promptBtn{bottom:calc(18px + 130px * var(--hu
       <canvas id="minimap" width="840" height="552" role="img" aria-label="Mapa: arraste para mover a vista, toque curto para marcar um destino"></canvas>
       <p class="shopHint" style="margin:7px 2px 0">✋ <b>Arraste o mapa</b> com o dedo ou o mouse para olhar ao redor. <b>Toque curto, sem arrastar,</b> marca um destino em qualquer andar — o painel fecha e seu personagem anda até lá desviando de obstáculos, água e vazio; se não der para chegar andando no andar atual, ele traça a rota sozinho pelas escadas, descendo e subindo andar a andar até o destino. Use ◀ ▶ para ver a Superfície e os subsolos -1 a -4, +/− para o zoom e <b>◎ Jogador</b> para centralizar em você.</p>
       <div class="mapLegend">
-        <span>⚪ Você</span><span>🏘️ Midgard</span><span>🏰 Asgard (só pelo subsolo)</span><span>🟩 Área segura</span><span>🏦 Banco</span><span>🧪 Suprimentos</span><span>🪦 Respawn</span><span>⚔️ Equipamentos</span><span>🔴 Monstros</span><span>🟪 Escada p/ descer</span><span>🟨 Escada p/ subir</span>
+        <span>⚪ Você</span><span>🏙️ Cidade do andar</span><span>🔒 Bloqueada (missão libera)</span><span>❗ Missão disponível</span><span>🏰 Asgard (só pelo -4)</span><span>🟩 Área segura</span><span>🏦 Banco</span><span>🧪 Suprimentos</span><span>🪦 Respawn</span><span>⚔️ Equipamentos</span><span>🔴 Monstros</span><span>🟪 Escada p/ descer</span><span>🟨 Escada p/ subir</span>
       </div>
       <div id="mapAreas"></div>
-      <p class="shopHint">A <b>Superfície</b> e os <b>subsolos -1 a -4</b> são o <b>mapa no estilo do esboço do Oliver</b> (1000×1000 blocos cada, coordenadas <b>x 0–1000</b> e <b>y 0–1000</b>, 1 unidade = 1 bloco de 32×32 das sprites dele): você nasce na <b>Praia dos Novatos</b> e a progressão passa por Porto da Enseada, Refúgio Inicial, Labirinto de Pedra, <b>Midgard</b>, Floresta Antiga, Fortaleza, Campos de Brisa, Deserto, Pântano, Bosque de Outono, Montanhas, Vulcão, Ruínas e Terras Sombrias. <b>Asgard, Terras Geladas e Reino Demônio não têm ligação pela superfície</b> — só descendo pelas escadas até o <b>Subsolo -4</b>, atravessando por baixo e subindo do outro lado. Toque curto marca destino em qualquer andar: sem caminho andando, o personagem desce e sobe pelas escadas sozinho até lá — toque em outro lugar para cancelar a rota.</p>
+      <p class="shopHint">A <b>Superfície</b> e os <b>subsolos -1 a -4</b> são o <b>mapa no estilo do esboço do Oliver</b> (1000×1000 blocos cada). As <b>cidades ficam espalhadas pelos andares</b>, pelo nível delas e dos monstros ao redor: <b>Praia dos Novatos</b> na Superfície (livre), <b>Refúgio Inicial</b> no -1 (Lv.50+), <b>Midgard</b> no -2 (Lv.150+), <b>Fortaleza</b> no -3 (Lv.350+) e <b>Asgard</b> no leste (Lv.650+). Cada cidade seguinte e cada zona de caça <b>libera com a missão do aldeão da cidade anterior</b> (🔒 no mapa = bloqueada; ❗ = missão esperando). <b>Asgard, Terras Geladas e Reino Demônio não têm ligação pela superfície</b> — só descendo até o <b>Subsolo -4</b>, atravessando por baixo e subindo do outro lado. Toque curto marca destino em qualquer andar: sem caminho andando, o personagem desce e sobe pelas escadas sozinho até lá — mas nunca roteia para cidade bloqueada.</p>
     </div>
   </div>
 
   <button id="btnTrain" class="promptBtn hidden">🏋️ Treinar</button>
   <button id="btnInteract" class="promptBtn hidden">🛒 Falar com o mercador</button>
+  <button id="btnMissaoNpc" class="promptBtn hidden">📜 Missões</button>
 
   <div id="zoomBtns" class="panel">
     <button id="btnZoomMais" aria-label="Aproximar zoom" title="Aproximar zoom (+)">+</button>
@@ -1324,8 +1346,8 @@ body.hud-minima.layout-horizontal .promptBtn{bottom:calc(18px + 130px * var(--hu
   <button id="btnTelaCheiaInicio" type="button" title="Tela cheia (entrar/sair)" aria-label="Tela cheia" aria-pressed="false">⛶</button>
   <div class="card">
     <h1>⚔️ Reinos de Brisa</h1>
-    <p class="sub">RPG de navegador em pixel art — <b>mapa no estilo do esboço do Oliver</b>, com as sprites 32×32 dele: você nasce na <b>Praia dos Novatos</b>, passa pelo Refúgio Inicial até <b>Midgard</b> e explora floresta, deserto, pântano, montanhas, vulcão e Terras Sombrias. Para chegar a <b>Asgard</b>, desça pelos <b>subsolos -1 a -4</b> — passagem e caça espelhada — atravesse pelo andar mais fundo e suba do outro lado.</p>
-    <p class="versionBadge">🗺️ mapa do esboço do Oliver · superfície + subsolos -1 a -4 · 🎨 blocos 32×32 · 👁️ campo de visão 8+8 lados · 4+4 cima/baixo · 🏰 5 cidades · ⚡ FPS · ⛶ tela cheia</p>
+    <p class="sub">RPG de navegador em pixel art — <b>mapa no estilo do esboço do Oliver</b>, com as sprites 32×32 dele e <b>cidades espalhadas pelos andares</b>: você nasce na <b>Praia dos Novatos</b> (Superfície, livre), libera o <b>Refúgio Inicial</b> no Subsolo -1, <b>Midgard</b> no -2 e a <b>Fortaleza</b> no -3 — cada uma com a <b>missão do aldeão da cidade anterior</b> — e chega a <b>Asgard</b> descendo até o -4, atravessando por baixo e subindo do outro lado. Zonas de caça também liberam por missão.</p>
+    <p class="versionBadge">🗺️ mapa do esboço do Oliver · 🏙️ cidades por andar: Praia → Refúgio (-1) → Midgard (-2) → Fortaleza (-3) → Asgard · 📜 missões liberam cidades e zonas · 🎨 blocos 32×32 · ⚡ FPS · ⛶ tela cheia</p>
     <div id="loginBox">
       <h2>👤 Entrar ou criar conta</h2>
       <p class="loginHint">👑 O nome <b>Oliver</b> é reservado para a conta do dono do jogo (ADM) — nenhuma outra conta pode usá-lo.</p>
@@ -1383,13 +1405,13 @@ body.hud-minima.layout-horizontal .promptBtn{bottom:calc(18px + 130px * var(--hu
       🌐 <b>Conta e online:</b> crie sua conta ou entre <b>antes de jogar</b> — o personagem fica salvo no servidor e você já entra no mundo <b>conectado online</b>, vendo os outros jogadores no mapa e no mundo, com <b>chat global</b> no botão <b>Online</b> do menu. Se a conexão cair, ela reconecta sozinha.<br>
       🏃 <b>Velocidade e level infinito:</b> você começa devagar e ganha <b>+1 de Velocidade a cada 2 leveis</b> (Lv.3, 5, 7...), para sempre — o level não tem máximo, dá para passar do Lv.1000 e continuar subindo e correndo mais rápido. Veja sua Velocidade em <b>Menu → Configuração → Status</b> e no <b>Inventário</b>.<br>
             🏋️ <b>Maestrias:</b> Corpo-a-corpo, Distância, Magia e Defesa. Nos bonecos de treino das cidades (3 em cada uma — espada, arco e cristal), toque num boneco e seu personagem treina aquela maestria sem perigo; andar interrompe. Fora do jogo, o treino offline continua rendendo um pouco.<br>
-            🏰 <b>Cidades:</b> <b>Praia dos Novatos</b> (nascimento) → <b>Refúgio Inicial</b> → <b>Midgard</b> (ferreiro) → <b>Fortaleza Lv.25+</b> e, do outro lado do subsolo, <b>Asgard</b> (Specialist). Todas são áreas seguras com banco/cofre compartilhado, suprimentos, equipamentos e treino. Visitar uma cidade a pé desbloqueia a <b>viagem rápida</b> em <b>Loja → Viajar</b> (fora de combate; define a cidade natal do respawn). <b>Pergaminho de Retorno</b> (suprimentos de qualquer cidade) volta para uma cidade já visitada, escolhida na Bolsa de Poções — Asgard só depois da primeira chegada pelo subsolo. <b>Pergaminhos de Midgard/Asgard</b> continuam nos suprimentos — o de Asgard exige Lv.150 <b>e</b> já ter chegado a Asgard pelo subsolo pelo menos uma vez. A <b>Ilha da Arena</b> tem portal na estrada Fortaleza → Campos (e portal de volta na ilha). As <b>placas de nível</b> nas entradas das áreas mostram a faixa de monstros — cuidado: o Bosque de Outono Lv.130–180 fica perto do nascimento. O <b>Subsolo -1 oeste</b> liga Midgard, Floresta, Deserto, Pântano e Terras Sombrias (monstros Lv.50–150): sair por outra escada pula a rota da superfície.<br>
+            🏰 <b>Cidades por andar + missões:</b> <b>Praia dos Novatos</b> (Superfície, nascimento, <b>livre</b>) → <b>Refúgio Inicial</b> (Subsolo -1, Lv.50+) → <b>Midgard</b> (Subsolo -2, Lv.150+, ferreiro) → <b>Fortaleza</b> (Subsolo -3, Lv.350+) → <b>Asgard</b> (leste, Lv.650+, Specialist, só pelo -4). Cada cidade seguinte libera com <b>uma missão pega no aldeão da cidade anterior</b> (❗ sobre a cabeça; painel <b>📜 Missões</b> no menu) — objetivo cumprido, volte e entregue no mesmo aldeão. <b>Zonas de caça</b> também liberam por missão: zona bloqueada mostra 🔒 na placa/mapa, dá para atravessar, mas o monstro dela não pode ser farmado. Todas as cidades são áreas seguras com banco/cofre compartilhado, suprimentos, equipamentos e treino. Cidade liberada e visitada a pé desbloqueia a <b>viagem rápida</b> em <b>Loja → Viajar</b> (fora de combate; define a cidade natal do respawn). <b>Pergaminho de Retorno</b> volta para cidade liberada e já visitada — Asgard só depois da missão da Fortaleza e da primeira chegada pelo subsolo. A <b>Ilha da Arena</b> tem portal na estrada antiga Fortaleza → Campos (e portal de volta na ilha).<br>
             🧱 <b>Áreas e paredes:</b> cada região tem seus monstros na faixa de level dela, e monstro nenhum sai da região onde nasceu nem entra em cidade ou no respiro das escadas. Paredes, árvores e objetos do desenho bloqueiam de verdade; água e lava não dá para atravessar.<br>
-            🏖️ <b>Começo seguro:</b> personagem novato nasce na <b>Praia dos Novatos</b>, em área segura — nenhum monstro entra nas cidades nem no respiro ao redor do nascimento e das escadas, e vida/mana regeneram mais rápido ali. Siga as placas para o Refúgio Inicial e Midgard; os monstros do começo são fracos e espaçados.<br>
+            🏖️ <b>Começo seguro:</b> personagem novato nasce na <b>Praia dos Novatos</b>, em área segura — nenhum monstro entra nas cidades nem no respiro ao redor do nascimento e das escadas, e vida/mana regeneram mais rápido ali. Fale com a <b>Lia</b> (📜 missões) na Praia: a primeira missão libera o Porto da Enseada, e a cadeia de missões leva ao Refúgio no Subsolo -1; os monstros do começo são fracos e espaçados.<br>
       🎨 <b>Arte:</b> prédios usam os pacotes <b>Pixel Fantasy</b> de <b>Laphkal</b> (itch.io); <b>monstros e chefes</b> foram remodelados em <b>64×64</b> com packs grátis licenciados e <b>personagens/NPCs</b> usam sprites 64×64 animados por código; os <b>itens</b> (espadas, cajados, arcos, pergaminhos/scrolls, escudos, armaduras e poções) usam 4 packs grátis — <b>Free Pixel RPG Item Icons Vol. 2</b> (reodesuxz), <b>RPG Item Icons</b> (larchrow), <b>Pixemith Fantasy Asset Pack</b> (CC0) e as armas mais diferentes do <b>Pixel Fantasy Weapons Pack</b> (Laphkal) viraram <b>👑 itens únicos de drop de chefes</b>; o <b>mapa do esboço</b> (superfície e subsolos -1 a -4, 1000×1000 blocos cada) e os <b>blocos 32×32</b> dele são <b>sprites criadas pelo Oliver</b>. Créditos completos em <b>Menu → Configuração → Opções</b>.<br>
       🎒 <b>Inventário e drops:</b> monstros dropam espadas, arcos, cajados, escudos, partes de armadura (capacete, peitoral, calça, botas e luvas esquerda e direita), colar, anel, cinto e flechas, com raridade pela cor do nome. O <b>pack de itens do Oliver</b> (452 itens desenhados por ele: armas, escudos, capacetes, peitorais, bolsas, aljavas, poções e materiais, Lv.1–1000) dropa dos monstros — inclusive dos espelhados dos subsolos — e aparece nas lojas de cada cidade na faixa de level dela; poções do pack se usam no Inventário (filtro 🧪 Materiais) e materiais vendem bem. Toque no item no chão para pegar — ele vai para a Mochila (12 espaços; poções e flechas empilham). No <b>Inventário</b> você vê Equipado, Mochila (com Organizar e páginas) e os detalhes do Item, além de <b>Conjuntos</b> de equipamento, <b>Bolsa de Poções</b> e <b>Aljava</b> de flechas do Arqueiro. Para caber mais, equipe uma bolsa maior: os mercadores vendem e monstros fortes dropam. <b>👑 Chefes</b> ficam para uma etapa futura do mapa do esboço (o Oliver vai organizar onde cada um mora); por enquanto a caça é dos monstros das regiões e dos espelhados dos subsolos.<br>
             🗺️ <b>Superfície (1000×1000 blocos, x 0–1000 e y 0–1000):</b> Praia dos Novatos Lv.1–10 · Porto da Enseada Lv.1–5 · Floresta Antiga Lv.10–25 · Labirinto de Pedra Lv.15–30 · Campos de Brisa Lv.25–40 · Deserto Lv.40–80 · Pântano Lv.80–130 · Bosque de Outono Lv.130–180 · Montanhas Lv.180–260 · Vulcão Lv.260–380 · Ruínas Lv.380–500 · Terras Sombrias Lv.500–650 · Terras Geladas Lv.650–800 · Reino Demônio Lv.800–1000, com a Ilha da Arena isolada para evento especial. O <b>Lv.</b> ao lado da barra de vida do monstro mostra a força (verde fraco, amarelo parecido, vermelho perigo).<br>
-            🕳️ <b>Subsolos -1 a -4:</b> rede de passagem <b>e</b> área de caça ao mesmo tempo. Entradas em <b>Midgard, Floresta Antiga, Deserto, Pântano e Terras Sombrias</b> (e em Asgard, do outro lado). Os lados oeste e leste do -1, -2 e -3 são separados — só se encontram no <b>-4</b>: para chegar a Asgard, desça andar a andar, atravesse pelo -4 e suba do outro lado. Os monstros são <b>espelhados</b>: as mesmas famílias da superfície, mais fortes a cada andar (<b>-1</b> Terra/Esgoto Lv.50–150 · <b>-2</b> Pedra/Catacumbas Lv.150–350 · <b>-3</b> Cristal/Gelo Lv.350–650 · <b>-4</b> Vulcão Profundo Lv.650–1000). Abra o <b>Mapa</b> (◀ Superfície/-1..-4 ▶), arraste para olhar e toque curto para marcar destino em qualquer andar — sem caminho direto, o personagem usa as escadas sozinho, descendo e subindo até chegar.<br>
+            🕳️ <b>Subsolos -1 a -4:</b> rede de passagem <b>e</b> área de caça ao mesmo tempo. Entradas no <b>antigo Midgard, Floresta Antiga, Deserto, Pântano e Terras Sombrias</b> (e em Asgard, do outro lado) — e uma cidade em cada andar: <b>Refúgio no -1, Midgard no -2, Fortaleza no -3</b>, perto da escada de chegada. Os lados oeste e leste do -1, -2 e -3 são separados — só se encontram no <b>-4</b>: para chegar a Asgard, desça andar a andar, atravesse pelo -4 e suba do outro lado. Os monstros são <b>espelhados</b>: as mesmas famílias da superfície, mais fortes a cada andar (<b>-1</b> Terra/Esgoto Lv.50–150 · <b>-2</b> Pedra/Catacumbas Lv.150–350 · <b>-3</b> Cristal/Gelo Lv.350–650 · <b>-4</b> Vulcão Profundo Lv.650–1000). Abra o <b>Mapa</b> (◀ Superfície/-1..-4 ▶), arraste para olhar e toque curto para marcar destino em qualquer andar — sem caminho direto, o personagem usa as escadas sozinho, descendo e subindo até chegar.<br>
       👁️ <b>Campo de visão:</b> no zoom padrão o boneco fica bem no centro, com <b>8 blocos para a esquerda, 8 para a direita, 4 para cima e 4 para baixo</b> (17×9 blocos contando o do boneco; a altura acompanha o formato da tela sem deformar os blocos, então em pé aparecem mais fileiras acima/abaixo). 🔍 <b>Zoom:</b> botões <b>+ / −</b>; no computador, roda do mouse ou teclas <b>+</b> e <b>−</b>; em <b>Menu → Configuração → Opções</b> dá para voltar ao padrão.<br>
       🧹 <b>HUD mínima:</b> na tela só o essencial — vida, mana, XP, nome/level/moedas e área, com minimapa e slots menores. Mapa, Bolsa, Habilidades, Loja, Online e opções ficam no botão <b>☰ Menu</b> (o zoom +/− aparece com ele aberto). Prefere tudo aberto? <b>☰ Menu → Menu → Configuração → Opções → HUD completa</b>. Lá também dá para ajustar o <b>tamanho da HUD</b> de 50% a 120%, ao vivo e salvo no navegador.
     </div>
@@ -8545,6 +8567,8 @@ function naZonaDeRespiro(x,y){
 }
 function dentroDeAreaSegura(x,y){
   if(mapaAtual!=="superficie"){
+    /* cidade do andar: área segura, monstro não nasce nem entra */
+    if(typeof cidadeEm==="function"&&cidadeEm(x,y))return true;
     /* respiro ao redor de cada escada: monstro não nasce nem entra */
     var chegadas=pontosDeChegada(mapaAtual);
     for(var i=0;i<chegadas.length;i++){
@@ -8624,18 +8648,24 @@ function entradaDaZona(z){
   return pts.length?{x:pts[0].x,y:pts[0].y}:{x:z.cx,y:z.cy};
 }
 
-/* Cidades jogáveis do esboço, com serviços nas portas desenhadas
-   no TMX (posições conferidas contra a camada Colisao):
-   Praia (nascimento) -> Refúgio -> Midgard -> Fortaleza, e
-   Asgard do outro lado, só pelo subsolo. Todas com NPCs,
-   banco/cofre, suprimentos, equipamentos e treino; Midgard
-   mantém o ferreiro e Asgard o Specialist. */
+/* Cidades espalhadas pelos andares, pelo nível de cada uma e dos
+   monstros ao redor (pedido do Oliver): Praia dos Novatos na
+   Superfície (nascimento, livre) -> Refúgio Inicial no Subsolo -1
+   (Lv.50–150) -> Midgard no Subsolo -2 (Lv.150–350) -> Fortaleza
+   no Subsolo -3 (Lv.350–650) -> Asgard na Superfície leste
+   (Lv.650+), só descendo até o -4, atravessando e subindo do
+   outro lado. Cada cidade fica perto da escada de chegada do seu
+   andar, completa: NPC de missões, banco/cofre, suprimentos,
+   equipamentos, treino, baú e respawn; Midgard mantém o ferreiro
+   e Asgard o Specialist. A praça/prédios dos subsolos são
+   esculpidos no terreno em esculpirCidadesNosAndares() e os
+   antigos sítios da superfície viram campo aberto. */
 var NASCIMENTO = { x: REFUGIO.cx, y: REFUGIO.cy };
 function cidadeNova(d){
   var t=48;
   function P(p){return {x:(p[0]+0.5)*t,y:(p[1]+0.5)*t};}
   var c={ id:d.id, nome:d.nome, icone:d.icone, nivelRec:d.nivelRec, tier:d.tier,
-    aldeao:d.aldeao, pequeno:false,
+    mapa:d.mapa||"superficie", aldeao:d.aldeao, pequeno:false,
     x:(d.cx+0.5)*t, y:(d.cy+0.5)*t, r:Math.max(d.tw,d.th)/2*t,
     x1:d.tx*t, y1:d.ty*t, x2:(d.tx+d.tw)*t, y2:(d.ty+d.th)*t,
     tx:d.tx, ty:d.ty, tw:d.tw, th:d.th, tcx:d.cx, tcy:d.cy,
@@ -8648,18 +8678,18 @@ var CIDADES_NOVAS=[
    nivelRec:1,tier:0,aldeao:"Lia",praca:[295,800],respawn:[295,812],aldeaoPos:[292,804],bau:[283,788],
    servicos:{banco:[283,792],equipamentos:[307,788],pocoes:[307,808]},
    treinos:[[283,808],[295,808],[307,812]]},
-  {id:"refugio",nome:"Refúgio Inicial",icone:"🏕️",cx:305,cy:680,tx:270,ty:645,tw:70,th:70,
-   nivelRec:5,tier:0,aldeao:"Bento",praca:[305,683],respawn:[305,700],aldeaoPos:[313,692],bau:[279,672],
-   servicos:{banco:[279,678],equipamentos:[293,686],pocoes:[313,686]},
-   treinos:[[297,692],[305,692],[313,696]]},
-  {id:"midgard",nome:"Midgard",icone:"🏘️",cx:355,cy:500,tx:230,ty:460,tw:180,th:82,
-   nivelRec:10,tier:1,aldeao:"Rita",praca:[355,506],respawn:[339,535],aldeaoPos:[355,494],bau:[319,474],
-   servicos:{banco:[339,474],equipamentos:[379,474],pocoes:[339,522],ferreiro:[379,522]},
-   treinos:[[347,503],[355,510],[363,503]]},
-  {id:"fortaleza",nome:"Fortaleza",icone:"🏯",cx:371,cy:294,tx:312,ty:268,tw:96,th:76,
-   nivelRec:25,tier:2,aldeao:"Marta",praca:[371,300],respawn:[387,318],aldeaoPos:[371,304],bau:[327,286],
-   servicos:{banco:[347,286],equipamentos:[367,286],pocoes:[347,318]},
-   treinos:[[363,301],[371,307],[379,301]]},
+  {id:"refugio",nome:"Refúgio Inicial",icone:"🏕️",mapa:"andar1",cx:363,cy:508,tx:328,ty:473,tw:70,th:70,
+   nivelRec:50,tier:1,aldeao:"Bento",praca:[363,508],respawn:[363,521],aldeaoPos:[359,512],bau:[350,495],
+   servicos:{banco:[350,500],equipamentos:[376,496],pocoes:[376,516]},
+   treinos:[[350,516],[363,517],[376,521]]},
+  {id:"midgard",nome:"Midgard",icone:"🏘️",mapa:"andar2",cx:300,cy:700,tx:245,ty:662,tw:110,th:76,
+   nivelRec:150,tier:2,aldeao:"Rita",praca:[300,706],respawn:[284,726],aldeaoPos:[300,694],bau:[264,683],
+   servicos:{banco:[264,688],equipamentos:[336,688],pocoes:[264,720],ferreiro:[336,720]},
+   treinos:[[292,711],[300,718],[308,711]]},
+  {id:"fortaleza",nome:"Fortaleza",icone:"🏯",mapa:"andar3",cx:250,cy:300,tx:202,ty:264,tw:96,th:72,
+   nivelRec:350,tier:3,aldeao:"Marta",praca:[250,306],respawn:[266,325],aldeaoPos:[250,311],bau:[225,291],
+   servicos:{banco:[225,296],equipamentos:[262,296],pocoes:[225,318]},
+   treinos:[[242,312],[250,318],[258,312]]},
   {id:"asgard",nome:"Asgard",icone:"🏰",cx:661,cy:396,tx:624,ty:360,tw:74,th:72,
    nivelRec:650,tier:6,aldeao:"Tomás",praca:[661,402],respawn:[635,422],aldeaoPos:[669,402],bau:[655,390],
    servicos:{banco:[635,372],equipamentos:[655,374],pocoes:[675,374],specialist:[675,390]},
@@ -8678,9 +8708,9 @@ CIDADES_NOVAS.forEach(function(d){
   Object.keys(d.servicos).forEach(function(servico){
     var pos=d.servicos[servico], info=nomesLocal[servico];
     var px=(pos[0]+0.5)*t, py=(pos[1]+0.5)*t;
-    LOCAIS.push({id:servico,cidade:d.id,numero:0,selo:info[1],nome:info[0],ico:info[1],
+    LOCAIS.push({id:servico,cidade:d.id,mapa:c.mapa,numero:0,selo:info[1],nome:info[0],ico:info[1],
       placa:info[2],x:px-5*t,y:py-6*t,w:10*t,h:6*t});
-    MERCADORES.push({id:servico,cidade:d.id,tier:d.tier,
+    MERCADORES.push({id:servico,cidade:d.id,mapa:c.mapa,tier:d.tier,
       nome:servico==="banco"?"Banqueiro de "+d.nome:
            servico==="equipamentos"?"Mercador de Equipamentos":
            servico==="pocoes"?"Mercador de Suprimentos":
@@ -8690,11 +8720,11 @@ CIDADES_NOVAS.forEach(function(d){
         servico==="specialist"?"#5b3fa8":servico==="ferreiro"?"#6d3a2a":"#4a5d8a",
       chapeu:servico==="specialist"?"#ffd23e":"#4a3520"});
   });
-  LOCAIS.push({id:"respawn",cidade:d.id,numero:0,selo:"🪦",nome:"Respawn",ico:"🪦",
+  LOCAIS.push({id:"respawn",cidade:d.id,mapa:c.mapa,numero:0,selo:"🪦",nome:"Respawn",ico:"🪦",
     placa:"🪦 RESPAWN",x:c.respawn.x-5*t,y:c.respawn.y-6*t,w:10*t,h:6*t});
   ["guerreiro","arqueiro","mago"].forEach(function(cl,i){
     var pos=d.treinos[i];
-    TREINOS.push({classe:cl,cidade:d.id,x:(pos[0]+0.5)*t,y:(pos[1]+0.5)*t,shake:0});
+    TREINOS.push({classe:cl,cidade:d.id,mapa:c.mapa,x:(pos[0]+0.5)*t,y:(pos[1]+0.5)*t,shake:0});
   });
 });
 var RESPAWN_LOCAL = (function(){var L=LOCAIS.filter(function(l){
@@ -8708,6 +8738,105 @@ var CIDADES_LISTA=Object.keys(CIDADES).map(function(id){return CIDADES[id];});
 function cidadesOrdenadas(){
   return CIDADES_LISTA.slice().sort(function(a,b){return a.nivelRec-b.nivelRec;});
 }
+
+/* Praças das cidades nos subsolos + limpeza dos antigos sítios da
+   superfície. Nos subsolos, o retângulo da cidade vira praça
+   andável (chão do andar, caminhos de terra ligando praça, banco,
+   equipamentos, suprimentos, treino, baú e respawn; os prédios
+   são desenhados atrás dos NPCs, como na Praia). Água/lava (colisão
+   2) e o marcador de escada (detalhe 99) ficam. Só abre o
+   retângulo da cidade, colado na escada de chegada do lado oeste —
+   não cria ligação oeste<->leste: Asgard continua só pelo -4.
+   Na superfície, os antigos Refúgio/Midgard/Fortaleza viram campo
+   aberto (estradas e escada do antigo Midgard ficam). */
+(function esculpirCidadesNosAndares(){
+  function categoria(id,terreno,detalhe,colisao){
+    var cats=MAPAS_DADOS[id].cats;
+    for(var i=0;i<cats.length;i++)
+      if(cats[i][0]===terreno&&cats[i][1]===detalhe&&cats[i][2]===colisao)return i;
+    cats.push([terreno,detalhe,colisao]); return cats.length-1;
+  }
+  function definir(id,x,y,terreno,detalhe,colisao){
+    if(x<0||y<0||x>=1000||y>=1000)return;
+    var p=y*1000+x;
+    MAPAS_TERRENO[id][p]=terreno; MAPAS_DETALHE[id][p]=detalhe;
+    MAPAS_COLISAO[id][p]=colisao;
+    MAPAS_CELULAS[id][p]=categoria(id,terreno,detalhe,colisao);
+  }
+  function cel(id,x,y){return y*1000+x;}
+  var CHAO_ANDAR={andar1:[6,94,91],andar2:[22,92,91],andar3:[96,26,90]};
+  CIDADES_LISTA.forEach(function(c){
+    if(c.mapa==="superficie")return;
+    var id=c.mapa, chao=CHAO_ANDAR[id]||[13,14,5];
+    var terra=MAPAS_TERRENO[id], det=MAPAS_DETALHE[id], col=MAPAS_COLISAO[id];
+    for(var y=c.ty;y<c.ty+c.th;y++)for(var x=c.tx;x<c.tx+c.tw;x++){
+      var p=cel(id,x,y);
+      if(col[p]===2||det[p]===99)continue; /* água/lava e escada ficam */
+      var h=hashBloco(x,y)%100;
+      var t2=h<62?chao[0]:h<86?chao[1]:chao[2];
+      definir(id,x,y,t2,0,0);
+    }
+    /* caminhos de terra: praça -> cada serviço/treino/baú/respawn */
+    function caminho(x0,y0,x1,y1){
+      var x=x0,y=y0,guarda=0;
+      while((x!==x1||y!==y1)&&guarda++<300){
+        [[x,y],[x+1,y]].forEach(function(pt){
+          var pp=cel(id,pt[0],pt[1]);
+          if(col[pp]===2||det[pp]===99)return;
+          definir(id,pt[0],pt[1],hashBloco(pt[0],pt[1])%6===0?13:14,0,0);
+        });
+        if(x!==x1)x+=x1>x?1:-1; else if(y!==y1)y+=y1>y?1:-1;
+      }
+    }
+    var pracaTx=Math.floor(c.praca.x/48), pracaTy=Math.floor(c.praca.y/48);
+    var destinos=[[c.bau],[c.respawn],[c.aldeaoPos]];
+    Object.keys(c.servicos).forEach(function(s){
+      destinos.push([{x:(c.servicos[s][0]+0.5)*48,y:(c.servicos[s][1]+0.5)*48}]);});
+    c.treinos.forEach(function(tr){
+      destinos.push([{x:(tr[0]+0.5)*48,y:(tr[1]+0.5)*48}]);});
+    destinos.forEach(function(d){
+      caminho(pracaTx,pracaTy,Math.floor(d[0].x/48),Math.floor(d[0].y/48));});
+    /* praça central clara com borda de caminho */
+    for(var py=pracaTy-2;py<=pracaTy+2;py++)for(var px=pracaTx-2;px<=pracaTx+2;px++){
+      var pp2=cel(id,px,py);
+      if(col[pp2]===2||det[pp2]===99)continue;
+      var borda=(px===pracaTx-2||px===pracaTx+2||py===pracaTy-2||py===pracaTy+2);
+      definir(id,px,py,borda?13:5,0,0);
+    }
+    /* enfeite fora dos caminhos: pedrinhas/plantinhas do andar */
+    for(var ey=c.ty+2;ey<c.ty+c.th-2;ey++)for(var ex=c.tx+2;ex<c.tx+c.tw-2;ex++){
+      var pe=cel(id,ex,ey);
+      if(col[pe]!==0||det[pe]!==0)continue;
+      if(terra[pe]===13||terra[pe]===14||terra[pe]===5)continue;
+      var r=hashBloco(ex+31,ey+17)%100;
+      if(r<4)definir(id,ex,ey,terra[pe],86,0);
+      else if(r<7)definir(id,ex,ey,terra[pe],52,0);
+    }
+  });
+  /* antigos sítios da superfície: campo aberto no lugar dos prédios */
+  var antigos=[
+    {tx:270,ty:645,tw:70,th:70,chao:[1,3,13]},
+    {tx:230,ty:460,tw:180,th:82,chao:[1,3,4]},
+    {tx:312,ty:268,tw:96,th:76,chao:[3,4,1]}
+  ];
+  antigos.forEach(function(a){
+    var id="superficie", terra=MAPAS_TERRENO[id], det=MAPAS_DETALHE[id],
+        col=MAPAS_COLISAO[id];
+    for(var y=a.ty;y<a.ty+a.th;y++)for(var x=a.tx;x<a.tx+a.tw;x++){
+      var p=cel(id,x,y);
+      if(col[p]===2||det[p]===99)continue; /* água e escada ficam */
+      if(terra[p]===13||terra[p]===14){ /* estrada continua */
+        if(det[p]!==0)definir(id,x,y,terra[p],0,0);
+        continue;
+      }
+      var h=hashBloco(x,y)%100;
+      var t2=h<55?a.chao[0]:h<85?a.chao[1]:a.chao[2];
+      var d2=0;
+      if(h>=96)d2=52; else if(h>=93)d2=50;
+      definir(id,x,y,t2,d2,0);
+    }
+  });
+})();
 function cidadeNatalInfo(){return CIDADES[player&&player.cidadeNatal]||CIDADES.praia;}
 function localPorId(id,cidade){
   for(var i=0;i<LOCAIS.length;i++)
@@ -8719,30 +8848,558 @@ MERCADORES.forEach(function(m){m.localRef=localPorId(m.id,m.cidade);});
 function tierMercador(m){
   return m.tier!=null?m.tier:(CIDADES[m.cidade]?CIDADES[m.cidade].tier:0);
 }
-function cidadeEm(x,y){
-  if(mapaAtual!=="superficie")return null;
+function cidadeEm(x,y,mapa){
+  var id=mapa||mapaAtual;
   for(var i=0;i<CIDADES_LISTA.length;i++){var c=CIDADES_LISTA[i];
-    if(x>=c.x1&&x<=c.x2&&y>=c.y1&&y<=c.y2)return c;}
+    if(c.mapa===id&&x>=c.x1&&x<=c.x2&&y>=c.y1&&y<=c.y2)return c;}
+  return null;
+}
+function cidadeDoMapa(mapa){
+  for(var i=0;i<CIDADES_LISTA.length;i++)
+    if(CIDADES_LISTA[i].mapa===mapa)return CIDADES_LISTA[i];
   return null;
 }
 function cidadePerto(){
   var c=player?cidadeEm(player.x,player.y):null;
   if(c)return c;
   if(!player)return CIDADES.praia;
-  var melhor=CIDADES.praia, md=1e18;
+  /* cidade mais perto NESTE andar; andar sem cidade (-4, leste):
+     a cidade natal, para o menu mostrar viagem/missões dela */
+  var melhor=null, md=1e18;
   for(var ci=0;ci<CIDADES_LISTA.length;ci++){var cc=CIDADES_LISTA[ci];
+    if(cc.mapa!==mapaAtual)continue;
     var d=Math.hypot(player.x-cc.x,player.y-cc.y);
     if(d<md){md=d;melhor=cc;}}
-  return melhor;
+  return melhor||cidadeNatalInfo();
 }
 function areaEm(x,y){
-  if(mapaAtual!=="superficie")return areaSubsolo(mapaAtual);
-  if(dentroDoRefugio(x,y))return AREA_REFUGIO;
   var cid=cidadeEm(x,y);
   if(cid)return { id:cid.id, nome:cid.nome, icone:cid.icone,
-    niveis:"área segura · Lv."+cid.nivelRec+"+", cor:"#e2c47e" };
+    niveis:"área segura · Lv."+cid.nivelRec+"+ · "+MAPAS[cid.mapa].nome, cor:"#e2c47e" };
+  if(mapaAtual!=="superficie")return areaSubsolo(mapaAtual);
+  if(dentroDoRefugio(x,y))return AREA_REFUGIO;
   return areaMaisPerto(x,y);
 }
+/* ---------- missões de liberação (cidades e zonas de caça) ----------
+   Praia dos Novatos é livre. Cada cidade seguinte libera com UMA
+   missão pega no aldeão da cidade anterior (Lia na Praia libera o
+   Refúgio no -1, Bento no Refúgio libera Midgard no -2, Rita em
+   Midgard libera a Fortaleza no -3, Marta na Fortaleza libera
+   Asgard — antes de descer ao -4, sem atalho). Cada zona de caça
+   também libera com missão pega na cidade da faixa dela, caçando
+   na zona anterior. Objetivo cumprido volta para entregar no
+   mesmo aldeão: recompensa XP/ouro e o cadeado abre na hora.
+   Zona bloqueada: dá para atravessar (rota/escada nunca trava),
+   mas o monstro dela não pode ser farmado — não apanha, não
+   persegue e a placa mostra o cadeado e a missão que falta.
+   Cidade bloqueada: barreira na borda e serviços trancados. */
+var ZONAS_CACA={};
+AREAS.forEach(function(a){
+  if(a.id==="arena")return; /* Arena é evento pelo portal, sem caça */
+  ZONAS_CACA[a.id]={id:a.id,nome:a.nome,icone:a.icone,niveis:a.niveis,
+    mapa:"superficie",cx:a.cx,cy:a.cy};
+});
+Object.keys(SUBSOLOS).forEach(function(id){
+  var s=SUBSOLOS[id];
+  ZONAS_CACA[id]={id:id,nome:s.nome+" · "+s.tema,icone:s.icone,
+    niveis:s.niveis,mapa:id,cx:500*48,cy:500*48};
+});
+var ORDEM_ZONAS=["praia","porto","floresta","labirinto","campos","deserto",
+  "andar1","pantano","outono","montanhas","andar2","vulcao","ruinas",
+  "andar3","sombrias","andar4","geladas","demonio"];
+function missao(id,titulo,desc,pegaEm,requer,liberaTipo,libera,objetivos,xp,ouro,extra){
+  return {id:id,titulo:titulo,desc:desc,pegaEm:pegaEm,requer:requer||null,
+    liberaTipo:liberaTipo,libera:libera,objetivos:objetivos,
+    recompensa:Object.assign({xp:xp||0,ouro:ouro||0},extra||{})};
+}
+function objCacaZona(zona,qtd){return {tipo:"cacaZona",zona:zona,qtd:qtd};}
+function objCacaNivel(nivelMin,qtd){return {tipo:"cacaNivel",nivelMin:nivelMin,qtd:qtd};}
+function objNivel(nivel){return {tipo:"nivel",nivel:nivel};}
+function objVisita(mapa,tx,ty,texto){
+  return {tipo:"visita",mapa:mapa,x:(tx+0.5)*48,y:(ty+0.5)*48,raio:10*48,texto:texto};}
+var MISSOES=[
+  /* zonas da superfície inicial: missões com a Lia, na Praia */
+  missao("q_zona_porto","Primeira caçada","Cace na Praia e prove que aguenta o Porto da Enseada.",
+    "praia",null,"zona","porto",[objCacaZona("praia",8)],800,120),
+  missao("q_zona_floresta","Entre as árvores","O Porto está seguro. Agora a Floresta Antiga (Lv.10–25).",
+    "praia","q_zona_porto","zona","floresta",[objCacaZona("porto",8)],2000,250),
+  missao("q_zona_labirinto","Pedra e goblin","Limpe a Floresta para abrir o Labirinto de Pedra (Lv.15–30).",
+    "praia","q_zona_floresta","zona","labirinto",[objCacaZona("floresta",10)],4500,450),
+  missao("q_zona_campos","Vento nos Campos","O Labirinto cedeu. Os Campos de Brisa (Lv.25–40) são os próximos.",
+    "praia","q_zona_labirinto","zona","campos",[objCacaZona("labirinto",10)],9000,800),
+  missao("q_zona_deserto","Areia quente","Atravesse os Campos e abra o Deserto (Lv.40–80).",
+    "praia","q_zona_campos","zona","deserto",[objCacaZona("campos",12)],18000,1500),
+  /* cidade 2: Refúgio no Subsolo -1 */
+  missao("q_cidade_refugio","Descer ao Refúgio",
+    "O Refúgio Inicial fica no Subsolo -1 (Lv.50–150), perto da escada do antigo Midgard. Fique forte na superfície e volte para eu abrir o caminho.",
+    "praia","q_zona_deserto","cidade","refugio",
+    [objNivel(25),objCacaNivel(20,12)],25000,2500,{pocoes:3,pergaminhos:1}),
+  /* zonas do -1 e da superfície média: missões com o Bento, no Refúgio */
+  missao("q_zona_andar1","Caça no Subsolo -1",
+    "Você já mora aqui embaixo: conheça a descida para o -2 e a caça espelhada do -1 (Lv.50–150) é sua.",
+    "refugio",null,"zona","andar1",
+    [objVisita("andar1",300,700,"Chegue à descida para o Subsolo -2")],20000,2000),
+  missao("q_zona_pantano","Água parada","Do Deserto ao Pântano (Lv.80–130): cace e abra a lama.",
+    "refugio","q_zona_deserto","zona","pantano",[objCacaZona("deserto",12)],30000,3000),
+  missao("q_zona_outono","Folhas de fogo","O Pântano liberou o Bosque de Outono (Lv.130–180).",
+    "refugio","q_zona_pantano","zona","outono",[objCacaZona("pantano",12)],45000,4500),
+  missao("q_zona_montanhas","Subir a serra","Do Bosque às Montanhas (Lv.180–260).",
+    "refugio","q_zona_outono","zona","montanhas",[objCacaZona("outono",12)],65000,6500),
+  /* cidade 3: Midgard no Subsolo -2 */
+  missao("q_cidade_midgard","Midgard lá embaixo",
+    "Midgard fica no Subsolo -2 (Lv.150–350), junto da escada de chegada. Cace no -1, desça e volte para entregar.",
+    "refugio","q_zona_andar1","cidade","midgard",
+    [objNivel(90),objCacaZona("andar1",20)],60000,6000,{pocoes:3,pergaminhos:1}),
+  missao("q_zona_andar2","Caça no Subsolo -2",
+    "Conheça a descida para o -3 e libere a caça espelhada do -2 (Lv.150–350).",
+    "midgard",null,"zona","andar2",
+    [objVisita("andar2",250,300,"Chegue à descida para o Subsolo -3")],50000,5000),
+  missao("q_zona_vulcao","Cinza e lava","Das Montanhas ao Vulcão (Lv.260–380).",
+    "midgard","q_zona_montanhas","zona","vulcao",[objCacaZona("montanhas",12)],90000,9000),
+  missao("q_zona_ruinas","Pedras antigas","Do Vulcão às Ruínas (Lv.380–500).",
+    "midgard","q_zona_vulcao","zona","ruinas",[objCacaZona("vulcao",12)],120000,12000),
+  /* cidade 4: Fortaleza no Subsolo -3 */
+  missao("q_cidade_fortaleza","A Fortaleza profunda",
+    "A Fortaleza fica no Subsolo -3 (Lv.350–650), junto da escada de chegada. Cace no -2 e volte para entregar.",
+    "midgard","q_zona_andar2","cidade","fortaleza",
+    [objNivel(240),objCacaZona("andar2",20)],150000,15000,{pocoes:5,pergaminhos:2}),
+  missao("q_zona_andar3","Caça no Subsolo -3",
+    "Conheça a descida para o -4 e libere a caça espelhada do -3 (Lv.350–650).",
+    "fortaleza",null,"zona","andar3",
+    [objVisita("andar3",350,850,"Chegue à descida para o Subsolo -4")],90000,9000),
+  missao("q_zona_sombrias","Trevas da superfície","Das Ruínas às Terras Sombrias (Lv.500–650).",
+    "fortaleza","q_zona_ruinas","zona","sombrias",[objCacaZona("ruinas",12)],200000,20000),
+  missao("q_zona_andar4","O fundo do mundo",
+    "Antes de atravessar o Subsolo -4 (Lv.650–1000), prove-se caçando no -3.",
+    "fortaleza","q_zona_andar3","zona","andar4",[objCacaZona("andar3",15)],150000,15000),
+  /* cidade 5: Asgard, missão na Fortaleza, antes de descer ao -4 */
+  missao("q_cidade_asgard","O caminho de Asgard",
+    "Asgard (Lv.650+) fica do outro lado: desça ao -4, atravesse por baixo e suba pelo leste. Sem atalho — complete e entregue aqui, antes de descer.",
+    "fortaleza","q_zona_andar4","cidade","asgard",
+    [objNivel(500),objCacaZona("andar3",20)],300000,30000,{pocoes:5,pergaminhos:2}),
+  /* zonas do enclave leste: missões com o Tomás, em Asgard */
+  missao("q_zona_geladas","Gelo eterno","De Asgard às Terras Geladas (Lv.650–800).",
+    "asgard",null,"zona","geladas",[objCacaZona("sombrias",10)],250000,25000),
+  missao("q_zona_demonio","O Reino Demônio","Do gelo ao fogo: abra o Reino Demônio (Lv.800–1000).",
+    "asgard","q_zona_geladas","zona","demonio",[objCacaZona("geladas",12)],350000,35000)
+];
+function missaoPorId(id){
+  for(var i=0;i<MISSOES.length;i++)if(MISSOES[i].id===id)return MISSOES[i];
+  return null;
+}
+function missaoQueLibera(tipo,id){
+  for(var i=0;i<MISSOES.length;i++)
+    if(MISSOES[i].liberaTipo===tipo&&MISSOES[i].libera===id)return MISSOES[i];
+  return null;
+}
+function estadoMissoes(){
+  if(!player)return {ativas:{},completas:[],cidades:["praia"],zonas:["praia"]};
+  if(!player.missoes||typeof player.missoes!=="object")
+    player.missoes={ativas:{},completas:[],cidades:["praia"],zonas:["praia"]};
+  var e=player.missoes;
+  if(!e.ativas||typeof e.ativas!=="object")e.ativas={};
+  if(!Array.isArray(e.completas))e.completas=[];
+  if(!Array.isArray(e.cidades))e.cidades=["praia"];
+  if(!Array.isArray(e.zonas))e.zonas=["praia"];
+  if(e.cidades.indexOf("praia")<0)e.cidades.push("praia");
+  if(e.zonas.indexOf("praia")<0)e.zonas.push("praia");
+  return e;
+}
+function cidadeLiberada(id){
+  if(id==="praia")return true;
+  return estadoMissoes().cidades.indexOf(id)>=0;
+}
+function zonaLiberada(id){
+  if(id==="praia"||id==="arena"||!ZONAS_CACA[id])return true;
+  return estadoMissoes().zonas.indexOf(id)>=0;
+}
+function alvoLiberado(m){
+  return m.liberaTipo==="cidade"?cidadeLiberada(m.libera):zonaLiberada(m.libera);
+}
+function nomeAlvoMissao(m){
+  if(m.liberaTipo==="cidade"){
+    var c=CIDADES[m.libera];
+    return c.icone+" "+c.nome+" ("+MAPAS[c.mapa].nome+" · Lv."+c.nivelRec+"+)";
+  }
+  var z=ZONAS_CACA[m.libera];
+  return z.icone+" "+z.nome+" ("+z.niveis+")";
+}
+function missaoAtiva(m){return !!estadoMissoes().ativas[m.id];}
+function missaoCompleta(m){return estadoMissoes().completas.indexOf(m.id)>=0;}
+function missaoDisponivel(m){
+  if(!player||missaoAtiva(m)||missaoCompleta(m)||alvoLiberado(m))return false;
+  if(!cidadeLiberada(m.pegaEm))return false;
+  if(m.requer){
+    var req=missaoPorId(m.requer);
+    if(req&&!missaoCompleta(req)&&!alvoLiberado(req))return false;
+  }
+  return true;
+}
+function progressoObjetivo(m,idx){
+  var o=m.objetivos[idx], e=estadoMissoes();
+  if(o.tipo==="nivel")return Math.min(player?player.nivel:1,o.nivel);
+  var prog=e.ativas[m.id];
+  return prog&&isFinite(Number(prog[idx]))?Number(prog[idx]):0;
+}
+function metaObjetivo(o){
+  return o.tipo==="nivel"?o.nivel:o.tipo==="visita"?1:o.qtd;
+}
+function objetivoCumprido(m,idx){
+  return progressoObjetivo(m,idx)>=metaObjetivo(m.objetivos[idx]);
+}
+function missaoPronta(m){
+  return missaoAtiva(m)&&m.objetivos.every(function(o,i){return objetivoCumprido(m,i);});
+}
+function textoObjetivo(m,idx){
+  var o=m.objetivos[idx];
+  if(o.tipo==="nivel")return "Alcance o nível "+formatarNumero(o.nivel);
+  if(o.tipo==="visita")return o.texto;
+  if(o.tipo==="cacaZona"){
+    var z=ZONAS_CACA[o.zona];
+    return "Cace "+o.qtd+" monstros em "+z.icone+" "+z.nome+" ("+z.niveis+")";
+  }
+  return "Cace "+o.qtd+" monstros de Lv."+o.nivelMin+" ou mais";
+}
+function textoProgressoMissao(m){
+  return m.objetivos.map(function(o,i){
+    return textoObjetivo(m,i)+" — "+formatarNumero(progressoObjetivo(m,i))+
+      "/"+formatarNumero(metaObjetivo(o))+(objetivoCumprido(m,i)?" ✓":"");
+  }).join(" · ");
+}
+function sinalMissaoCidade(cidadeId){
+  if(!player||!cidadeLiberada(cidadeId))return "";
+  var temDisponivel=false;
+  for(var i=0;i<MISSOES.length;i++){
+    var m=MISSOES[i];
+    if(m.pegaEm!==cidadeId)continue;
+    if(missaoPronta(m))return "?";
+    if(missaoDisponivel(m))temDisponivel=true;
+  }
+  return temDisponivel?"!":"";
+}
+function naCidade(id){
+  var c=CIDADES[id];
+  return !!(player&&c&&mapaAtual===c.mapa&&cidadeEm(player.x,player.y)===c);
+}
+function aceitarMissao(id){
+  var m=missaoPorId(id); if(!m)return false;
+  var cidade=CIDADES[m.pegaEm];
+  if(!missaoDisponivel(m)){
+    toast("📜 Essa missão ainda não está disponível — veja os requisitos no painel de Missões.");
+    beep(140,0.12,"square",0.04); return false;
+  }
+  if(!naCidade(m.pegaEm)){
+    toast("📜 Pegue essa missão com "+cidade.aldeao+" em "+cidade.icone+" "+cidade.nome+
+      " ("+MAPAS[cidade.mapa].nome+"). Toque em “Ir até lá” no painel.");
+    beep(140,0.12,"square",0.04); return false;
+  }
+  estadoMissoes().ativas[m.id]=m.objetivos.map(function(){return 0;});
+  verificarMissoesVisita();
+  logMsg("📜 Missão aceita: "+m.titulo+" — libera "+nomeAlvoMissao(m)+
+    ". Objetivo: "+textoProgressoMissao(m)+
+    ". Entregue para "+cidade.aldeao+" em "+cidade.nome+".","verde");
+  toast("📜 Missão aceita: "+m.titulo+" → libera "+nomeAlvoMissao(m));
+  beep(880,0.16,"triangle",0.06);
+  salvar(); atualizarHUD();
+  if(!$("missoes").classList.contains("hidden"))renderMissoes();
+  return true;
+}
+function entregarMissao(id){
+  var m=missaoPorId(id); if(!m)return false;
+  var cidade=CIDADES[m.pegaEm];
+  if(!missaoPronta(m)){
+    toast("📜 Ainda falta: "+textoProgressoMissao(m));
+    beep(140,0.12,"square",0.04); return false;
+  }
+  if(!naCidade(m.pegaEm)){
+    toast("📜 Entregue para "+cidade.aldeao+" em "+cidade.icone+" "+cidade.nome+
+      " ("+MAPAS[cidade.mapa].nome+").");
+    beep(140,0.12,"square",0.04); return false;
+  }
+  var e=estadoMissoes();
+  delete e.ativas[m.id];
+  if(e.completas.indexOf(m.id)<0)e.completas.push(m.id);
+  var lista=m.liberaTipo==="cidade"?e.cidades:e.zonas;
+  if(lista.indexOf(m.libera)<0)lista.push(m.libera);
+  var r=m.recompensa, partes=[];
+  if(r.ouro){player.moedas+=r.ouro;partes.push("+"+formatarNumero(r.ouro)+" moedas");}
+  if(r.pocoes){player.pocoes+=r.pocoes;partes.push("+"+r.pocoes+" poções de vida");}
+  if(r.pergaminhos){player.pergaminhosRetorno=(player.pergaminhosRetorno||0)+r.pergaminhos;
+    partes.push("+"+r.pergaminhos+" Pergaminho de Retorno");}
+  if(r.xp)partes.push("+"+formatarNumero(r.xp)+" XP");
+  banner("🔓 "+nomeAlvoMissao(m)+" liberada!",
+    m.titulo+" completa"+(partes.length?" · "+partes.join(" · "):""));
+  logMsg("🔓 Missão entregue: "+m.titulo+" — "+nomeAlvoMissao(m)+
+    " liberada! Recompensa: "+partes.join(" · ")+".","verde");
+  toast("🔓 "+nomeAlvoMissao(m)+" liberada!");
+  beep(990,0.25,"triangle",0.07);
+  burst(player.x,player.y-16,"#ffd23e",36,200);
+  if(r.xp)ganharXP(r.xp);
+  salvar(); atualizarHUD();
+  if(!$("missoes").classList.contains("hidden"))renderMissoes();
+  return true;
+}
+function avancarMissao(m,idx,qtd){
+  var e=estadoMissoes(), prog=e.ativas[m.id];
+  if(!prog)return;
+  var antes=progressoObjetivo(m,idx), meta=metaObjetivo(m.objetivos[idx]);
+  if(antes>=meta)return;
+  prog[idx]=Math.min(meta,antes+(qtd||1));
+  if(prog[idx]>=meta){
+    logMsg("📜 Objetivo cumprido ("+m.titulo+"): "+textoObjetivo(m,idx)+" ✓","verde");
+    if(missaoPronta(m)){
+      var cidade=CIDADES[m.pegaEm];
+      banner("📜 Missão pronta: "+m.titulo,
+        "Entregue para "+cidade.aldeao+" em "+cidade.icone+" "+cidade.nome);
+      logMsg("📜 "+m.titulo+" pronta para entregar a "+cidade.aldeao+
+        " em "+cidade.nome+" — libera "+nomeAlvoMissao(m)+".","verde");
+      beep(880,0.22,"triangle",0.07);
+    }
+  }
+  salvar(); atualizarHUD();
+}
+function registrarKillMissao(monstro){
+  if(!player||!monstro)return;
+  var zonaId=(monstro.zona&&monstro.zona.area)||monstro.mapa;
+  MISSOES.forEach(function(m){
+    if(!missaoAtiva(m))return;
+    m.objetivos.forEach(function(o,i){
+      if(o.tipo==="cacaZona"&&o.zona===zonaId)avancarMissao(m,i,1);
+      else if(o.tipo==="cacaNivel"&&monstro.nivel>=o.nivelMin)avancarMissao(m,i,1);
+    });
+  });
+}
+function verificarMissoesVisita(){
+  if(!player)return;
+  MISSOES.forEach(function(m){
+    if(!missaoAtiva(m))return;
+    m.objetivos.forEach(function(o,i){
+      if(o.tipo!=="visita"||objetivoCumprido(m,i))return;
+      if(mapaAtual===o.mapa&&Math.hypot(player.x-o.x,player.y-o.y)<=o.raio)
+        avancarMissao(m,i,1);
+    });
+  });
+}
+var ultimoAvisoBloqueio=0;
+function avisarBloqueio(texto){
+  var agora=Date.now();
+  if(agora-ultimoAvisoBloqueio<3000)return;
+  ultimoAvisoBloqueio=agora;
+  toast(texto,3.4); logMsg(texto,"vermelho"); beep(160,0.14,"square",0.04);
+}
+function textoMissaoQueLibera(tipo,id){
+  var m=missaoQueLibera(tipo,id);
+  if(!m)return "complete a missão de liberação";
+  var cidade=CIDADES[m.pegaEm];
+  return "missão “"+m.titulo+"” com "+cidade.aldeao+" em "+cidade.icone+" "+
+    cidade.nome+" ("+MAPAS[cidade.mapa].nome+")";
+}
+function avisarCidadeBloqueada(c){
+  avisarBloqueio("🔒 "+c.icone+" "+c.nome+" (Lv."+c.nivelRec+"+) bloqueada — "+
+    textoMissaoQueLibera("cidade",c.id)+" libera a cidade.");
+}
+function avisarZonaBloqueada(zonaId){
+  var z=ZONAS_CACA[zonaId]; if(!z)return;
+  avisarBloqueio("🔒 "+z.icone+" "+z.nome+" ("+z.niveis+") bloqueada para caça — "+
+    textoMissaoQueLibera("zona",zonaId)+" libera a zona. Passar pode, farmar não.");
+}
+function cidadeBloqueadaEm(x,y,mapa){
+  var c=cidadeEm(x,y,mapa);
+  return c&&!cidadeLiberada(c.id)?c:null;
+}
+function zonaDoMonstro(m){
+  return (m&&m.zona&&m.zona.area)||(m&&m.mapa)||null;
+}
+function monstroDeZonaBloqueada(m){
+  var z=zonaDoMonstro(m);
+  return !!(z&&ZONAS_CACA[z]&&!zonaLiberada(z));
+}
+/* Desenvolvedor (só ADM): liberar tudo para teste / resetar */
+function devLiberarTudoMissoes(){
+  if(!contaEhAdm()){toast("👑 Só ADM libera tudo pelo Desenvolvedor.");return;}
+  var e=estadoMissoes();
+  CIDADES_LISTA.forEach(function(c){
+    if(e.cidades.indexOf(c.id)<0)e.cidades.push(c.id);});
+  Object.keys(ZONAS_CACA).forEach(function(id){
+    if(e.zonas.indexOf(id)<0)e.zonas.push(id);});
+  MISSOES.forEach(function(m){
+    if(e.completas.indexOf(m.id)<0)e.completas.push(m.id);});
+  e.ativas={};
+  logMsg("🛠️ Desenvolvedor: todas as cidades e zonas de caça liberadas (missões marcadas como completas).","azul");
+  toast("🔓 Todas as cidades e zonas liberadas!");
+  beep(990,0.2,"triangle",0.07);
+  salvar(); atualizarHUD(); renderDev();
+}
+function devResetarMissoes(){
+  if(!contaEhAdm()){toast("👑 Só ADM reseta missões pelo Desenvolvedor.");return;}
+  player.missoes={ativas:{},completas:[],cidades:["praia"],zonas:["praia"]};
+  player.cidadesVisitadas=["praia"];
+  logMsg("🛠️ Desenvolvedor: missões resetadas — só a Praia dos Novatos liberada.","azul");
+  toast("📜 Missões resetadas: só a Praia liberada.");
+  beep(660,0.16,"triangle",0.06);
+  salvar(); atualizarHUD(); renderDev();
+}
+
+/* ---------- painel de missões ---------- */
+var missoesCidadeFoco=null;
+function abrirMissoes(cidadeFoco){
+  if(!player)return;
+  missoesCidadeFoco=cidadeFoco||null;
+  pararTreino(); limparMovimento();
+  if(lojaAberta)fecharLoja();
+  if(mapaAberto)fecharMapa();
+  $("inv").classList.add("hidden"); $("skills").classList.add("hidden");
+  $("dev").classList.add("hidden"); $("onlinePanel").classList.add("hidden");
+  paused=true;
+  $("missoes").classList.remove("hidden");
+  renderMissoes(); atualizarHUD(); beep(760,0.12,"sine",0.05);
+}
+function fecharMissoes(){
+  $("missoes").classList.add("hidden");
+  if(running&&player.hp>0)paused=false;
+  atualizarHUD();
+}
+function missoesAberto(){return !$("missoes").classList.contains("hidden");}
+function irAteAldeaoMissao(cidadeId){
+  var c=CIDADES[cidadeId]; if(!c)return;
+  fecharMissoes();
+  alvo=null; habilidadePendente=false; pararTreino();
+  var v=null;
+  villagers.forEach(function(vv){if(vv.cidade===cidadeId)v=vv;});
+  var tx=v?v.x:c.aldeaoPos.x, ty=(v?v.y:c.aldeaoPos.y)+78;
+  if(c.mapa===mapaAtual&&Math.hypot(player.x-tx,player.y-ty)<240){
+    abrirMissoes(cidadeId); return;
+  }
+  if(irParaDestinoMapa(c.mapa,tx,ty))
+    toast("📜 Indo até "+c.aldeao+" em "+c.icone+" "+c.nome+
+      " ("+MAPAS[c.mapa].nome+")…");
+}
+function linhaMissao(m,modo){
+  var cidade=CIDADES[m.pegaEm];
+  var row=document.createElement("div"); row.className="shopItem";
+  var ico=document.createElement("span"); ico.className="ico";
+  ico.textContent=modo==="ativa"?(missaoPronta(m)?"❓":"📜"):
+    modo==="disponivel"?"❗":"🔒";
+  var meio=document.createElement("div");
+  var b=document.createElement("b");
+  b.textContent=m.titulo+" → "+nomeAlvoMissao(m);
+  var p=document.createElement("p");
+  var recompensa=[];
+  if(m.recompensa.xp)recompensa.push(formatarNumero(m.recompensa.xp)+" XP");
+  if(m.recompensa.ouro)recompensa.push(formatarNumero(m.recompensa.ouro)+" moedas");
+  if(m.recompensa.pocoes)recompensa.push(m.recompensa.pocoes+" poções");
+  if(m.recompensa.pergaminhos)recompensa.push(m.recompensa.pergaminhos+" Pergaminho de Retorno");
+  p.textContent=m.desc+" Objetivo: "+
+    (modo==="ativa"?textoProgressoMissao(m):
+      m.objetivos.map(function(o,i){return textoObjetivo(m,i);}).join(" · "))+
+    ". Pegar/entregar: "+cidade.aldeao+" em "+cidade.icone+" "+cidade.nome+
+    " ("+MAPAS[cidade.mapa].nome+")"+
+    (recompensa.length?". Recompensa: "+recompensa.join(" · "):"")+".";
+  meio.appendChild(b); meio.appendChild(p);
+  m.objetivos.forEach(function(o,i){
+    if(modo!=="ativa")return;
+    var barra=document.createElement("div"); barra.className="missaoBarra";
+    var fill=document.createElement("i");
+    fill.style.width=clamp(progressoObjetivo(m,i)/metaObjetivo(o)*100,0,100)+"%";
+    barra.appendChild(fill); meio.appendChild(barra);
+  });
+  var btns=document.createElement("div"); btns.className="missaoBtns";
+  function botao(texto,classe,fn,desabilitado){
+    var btn=document.createElement("button"); btn.type="button";
+    btn.textContent=texto; if(classe)btn.className=classe;
+    btn.disabled=!!desabilitado;
+    btn.addEventListener("click",fn); btns.appendChild(btn); return btn;
+  }
+  if(modo==="disponivel"){
+    botao(naCidade(m.pegaEm)?"Aceitar missão":"Aceitar (vá até "+cidade.aldeao+")",
+      "aceitar",function(){aceitarMissao(m.id);});
+    if(!naCidade(m.pegaEm))
+      botao("🧭 Ir até "+cidade.nome,"",function(){irAteAldeaoMissao(m.pegaEm);});
+  }else if(modo==="ativa"){
+    if(missaoPronta(m)){
+      botao(naCidade(m.pegaEm)?"Entregar e liberar":"Entregar em "+cidade.nome,
+        "aceitar",function(){entregarMissao(m.id);});
+      if(!naCidade(m.pegaEm))
+        botao("🧭 Ir até "+cidade.nome,"",function(){irAteAldeaoMissao(m.pegaEm);});
+    }
+  }
+  meio.appendChild(btns);
+  row.appendChild(ico); row.appendChild(meio);
+  return row;
+}
+function renderMissoes(){
+  if(!player)return;
+  var e=estadoMissoes();
+  var aqui=cidadeEm(player.x,player.y);
+  $("missoesHint").textContent=
+    "Praia dos Novatos é livre. Cada cidade seguinte e cada zona de caça "+
+    "libera com uma missão pega no aldeão da cidade anterior — objetivo "+
+    "cumprido, volte e entregue no mesmo aldeão. "+
+    (aqui?"Você está em "+aqui.icone+" "+aqui.nome+" ("+MAPAS[aqui.mapa].nome+").":
+      "Você está em "+MAPAS[mapaAtual].nome+".");
+  var body=$("missoesBody"); body.innerHTML="";
+  var ativas=MISSOES.filter(function(m){return missaoAtiva(m);});
+  body.appendChild(el("p","missaoSec","📜 Missões ativas ("+ativas.length+")"));
+  if(!ativas.length)
+    body.appendChild(el("p","shopHint",
+      "Nenhuma missão ativa. Fale com o aldeão da cidade onde você está "+
+      "(❗ sobre a cabeça) ou aceite uma abaixo, na cidade indicada."));
+  ativas.forEach(function(m){body.appendChild(linhaMissao(m,"ativa"));});
+  var disponiveis=MISSOES.filter(function(m){return missaoDisponivel(m);});
+  body.appendChild(el("p","missaoSec","❗ Disponíveis ("+disponiveis.length+")"));
+  if(!disponiveis.length)
+    body.appendChild(el("p","shopHint",
+      "Nada novo agora: complete a missão ativa ou avance para a próxima cidade."));
+  disponiveis.forEach(function(m){body.appendChild(linhaMissao(m,"disponivel"));});
+  body.appendChild(el("p","missaoSec","🏙️ Cidades por andar"));
+  cidadesOrdenadas().forEach(function(c){
+    var liberada=cidadeLiberada(c.id);
+    var m=missaoQueLibera("cidade",c.id);
+    var row=document.createElement("div"); row.className="shopItem";
+    var ico=document.createElement("span"); ico.className="ico";
+    ico.textContent=liberada?c.icone:"🔒";
+    var meio=document.createElement("div");
+    var b=document.createElement("b");
+    b.textContent=c.icone+" "+c.nome+" · "+MAPAS[c.mapa].nome+" · Lv."+c.nivelRec+"+";
+    var p=document.createElement("p");
+    p.textContent=liberada?
+      (c.id==="praia"?"Cidade 1, livre — nascimento, banco, lojas, treino e missões da Lia.":
+        "Liberada — banco, lojas, treino, respawn e missões de "+c.aldeao+"."):
+      "Bloqueada — "+textoMissaoQueLibera("cidade",c.id)+
+        (m&&missaoAtiva(m)?" (missão ativa: "+textoProgressoMissao(m)+")":"")+".";
+    meio.appendChild(b); meio.appendChild(p);
+    if(liberada&&!(mapaAtual===c.mapa&&aqui===c)){
+      var btns=document.createElement("div"); btns.className="missaoBtns";
+      var btn=document.createElement("button"); btn.type="button";
+      btn.textContent="🧭 Ir até "+c.nome;
+      btn.addEventListener("click",function(){
+        fecharMissoes();
+        alvo=null; habilidadePendente=false; pararTreino();
+        irParaDestinoMapa(c.mapa,c.praca.x,c.praca.y);
+      });
+      btns.appendChild(btn); meio.appendChild(btns);
+    }
+    row.appendChild(ico); row.appendChild(meio); body.appendChild(row);
+  });
+  body.appendChild(el("p","missaoSec","⚔️ Zonas de caça"));
+  ORDEM_ZONAS.forEach(function(id){
+    var z=ZONAS_CACA[id], liberada=zonaLiberada(id);
+    var m=missaoQueLibera("zona",id);
+    var row=document.createElement("div"); row.className="shopItem";
+    var ico=document.createElement("span"); ico.className="ico";
+    ico.textContent=liberada?z.icone:"🔒";
+    var meio=document.createElement("div");
+    var b=document.createElement("b");
+    b.textContent=z.icone+" "+z.nome+" · "+z.niveis+" · "+MAPAS[z.mapa].nome;
+    var p=document.createElement("p");
+    p.textContent=liberada?"Liberada para caça.":
+      "Bloqueada para caça (passar pode) — "+textoMissaoQueLibera("zona",id)+
+        (m&&missaoAtiva(m)?" (missão ativa: "+textoProgressoMissao(m)+")":"")+".";
+    meio.appendChild(b); meio.appendChild(p);
+    row.appendChild(ico); row.appendChild(meio); body.appendChild(row);
+  });
+}
+
 /* Escadas entre superfície e subsolos -1..-4 (camada Areas dos
    TMX, com destino_mapa/destino_x/destino_y): tocar anda até a
    escada e atravessa. No -1 leste há duas escadas no mesmo
@@ -8759,7 +9416,7 @@ var PORTAIS = {
   superficie:[
     escada(514,354,"superficie",515,294,"portalArena","Portal da Ilha da Arena","⚔️ Ilha da Arena · toque p/ entrar","ARENA","portal"),
     escada(515,294,"superficie",514,354,"portalArena","Portal de volta da Arena","↩️ Voltar da Arena · toque p/ sair","VOLTAR","portal"),
-    escada(363,508,"andar1",363,508,"escadaDesce","Entrada do Subsolo -1 oeste · Midgard","🕳️ Subsolo -1 oeste · Lv.50–150 · sai nas outras escadas do oeste","SUBSOLO -1 OESTE","Lv.50–150"),
+    escada(363,508,"andar1",363,508,"escadaDesce","Entrada do Subsolo -1 oeste · Refúgio Inicial","🕳️ Subsolo -1 oeste · Refúgio Lv.50 · caça Lv.50–150","SUBSOLO -1 OESTE","Lv.50–150"),
     escada(315,330,"andar1",315,330,"escadaDesce","Entrada do Subsolo -1 oeste · Floresta Antiga","🕳️ Subsolo -1 oeste · Lv.50–150 · sai nas outras escadas do oeste","SUBSOLO -1 OESTE","Lv.50–150"),
     escada(615,460,"andar1",615,460,"escadaDesce","Entrada do Subsolo -1 oeste · Deserto","🕳️ Subsolo -1 oeste · Lv.50–150 · sai nas outras escadas do oeste","SUBSOLO -1 OESTE","Lv.50–150"),
     escada(565,614,"andar1",565,614,"escadaDesce","Entrada do Subsolo -1 oeste · Pântano","🕳️ Subsolo -1 oeste · Lv.50–150 · sai nas outras escadas do oeste","SUBSOLO -1 OESTE","Lv.50–150"),
@@ -8767,7 +9424,7 @@ var PORTAIS = {
     escada(661,396,"andar1",800,250,"escadaDesce","Entrada do Subsolo -1 leste · Asgard","🕳️ Subsolo -1 leste · Lv.50–150 · separado do oeste","SUBSOLO -1 LESTE","Lv.50–150")
   ],
   andar1:[
-    escada(363,508,"superficie",363,508,"escadaSobe","Saída para Midgard","⬆️ Midgard · Superfície"),
+    escada(363,508,"superficie",363,508,"escadaSobe","Saída para a Superfície (antigo Midgard)","⬆️ Superfície · antigo Midgard"),
     escada(315,330,"superficie",315,330,"escadaSobe","Saída para a Floresta Antiga","⬆️ Floresta Antiga · Superfície"),
     escada(615,460,"superficie",615,460,"escadaSobe","Saída para o Deserto","⬆️ Deserto · Superfície"),
     escada(565,614,"superficie",565,614,"escadaSobe","Saída para o Pântano","⬆️ Pântano · Superfície"),
@@ -9728,8 +10385,8 @@ function sortearItemPack(nivel,consumivel){
 }
 /* vitrine do pack nas lojas: faixa da cidade, perto do level do
    jogador, com variedade de slots */
-var PACK_FAIXA_CIDADE={praia:[1,15],refugio:[3,40],midgard:[8,120],
-  fortaleza:[20,300],asgard:[450,1000]};
+var PACK_FAIXA_CIDADE={praia:[1,60],refugio:[40,200],midgard:[130,450],
+  fortaleza:[320,800],asgard:[600,1000]};
 function itensPackLoja(mercador,soConsumiveis,limite){
   var faixa=PACK_FAIXA_CIDADE[mercador.cidade]||[1,1000];
   var cands=PACK_OLIVER.filter(function(d){
@@ -10581,11 +11238,11 @@ function dadosEditor(){
       })),
       cidades:cidadesOrdenadas().map(function(c){
         return {id:c.id,nome:c.nome,icone:c.icone,nivelRec:c.nivelRec,
-          x:c.tcx,y:c.tcy};
+          mapa:c.mapa,x:c.tcx,y:c.tcy};
       }),
       npcs:MERCADORES.map(function(m){
         return {id:m.cidade+":"+m.id,nome:m.nome,local:m.local,ico:m.ico,
-          cidade:m.cidade,cidadeNome:CIDADES[m.cidade].nome,
+          cidade:m.cidade,cidadeNome:CIDADES[m.cidade].nome,mapa:m.mapa,
           x:Math.round(paraUnidade(m.x)),y:Math.round(paraUnidade(m.y))};
       })
     },
@@ -11186,24 +11843,41 @@ function atualizarTeclasHUD(){
   }
 }
 
+/* aldeão (NPC de missões), baú, placa e vida de praça da cidade
+   deste andar — vale para a Praia/Asgard na superfície e para
+   Refúgio/Midgard/Fortaleza nos subsolos */
+function povoarCidadeDoAndar(){
+  villagers=[];
+  var coresAldeao=["#8a4a6d","#4a6d8a","#5d7a3a","#a8741a","#3d7a72"];
+  CIDADES_LISTA.forEach(function(c,i){
+    if(c.mapa!==mapaAtual)return;
+    villagers.push({x:c.aldeaoPos.x,y:c.aldeaoPos.y,cor:coresAldeao[i%coresAldeao.length],
+      nome:c.aldeao,cidade:c.id,cx:c.aldeaoPos.x,cy:c.aldeaoPos.y,tx:0,ty:0,wt:0});
+    props.push({x:c.bau.x,y:c.bau.y,r:24,tipo:"bau",cidade:c.id,
+      id:"bau_"+c.id,nivel:Math.max(1,c.nivelRec),nome:"Baú de "+c.nome});
+    props.push({x:c.praca.x-5*48,y:c.praca.y-3*48,r:0,tipo:"placaRota",
+      cidade:c.id,texto:c.icone+" "+c.nome,
+      sub:"Lv."+c.nivelRec+"+ · "+MAPAS[c.mapa].nome+" · área segura",aviso:""});
+    if(c.mapa!=="superficie"){
+      props.push({x:c.praca.x-2*48,y:c.praca.y+2*48,r:16,tipo:"fogueira"});
+      props.push({x:c.praca.x-3*48,y:c.praca.y-48,r:0,tipo:"tocha"});
+      props.push({x:c.praca.x+3*48,y:c.praca.y-48,r:0,tipo:"tocha"});
+      props.push({x:c.praca.x+4*48,y:c.praca.y+3*48,r:14,tipo:"barril"});
+      props.push({x:c.praca.x-4*48,y:c.praca.y+3*48,r:14,tipo:"caixa"});
+    }
+  });
+  villagers.forEach(function(v){v.tx=v.x;v.ty=v.y;});
+}
 function buildWorld(){
   obstacles=[];houses=[];decor=[];props=[];walls=[];cercas=[];seed=987654;
   /* O cenário é o próprio mapa do esboço: prédios, árvores,
      paredes e objetos já estão desenhados e com colisão nos
      5 mapas. Aqui entram só aldeões, placas da rota inicial e
      um baú interativo por cidade. */
-  villagers=[];
-  var coresAldeao=["#8a4a6d","#4a6d8a","#5d7a3a","#a8741a","#3d7a72"];
-  CIDADES_LISTA.forEach(function(c,i){
-    villagers.push({x:c.aldeaoPos.x,y:c.aldeaoPos.y,cor:coresAldeao[i%coresAldeao.length],
-      nome:c.aldeao,cx:c.aldeaoPos.x,cy:c.aldeaoPos.y,tx:0,ty:0,wt:0});
-    props.push({x:c.bau.x,y:c.bau.y,r:24,tipo:"bau",
-      id:"bau_"+c.id,nivel:Math.max(1,c.nivelRec),nome:"Baú de "+c.nome});
-  });
-  villagers.forEach(function(v){v.tx=v.x;v.ty=v.y;});
+  povoarCidadeDoAndar();
   /* placas de rota e de nível: o novato acha o caminho e vê o
      perigo antes de entrar (Bosque Lv.130 fica perto do nascimento) */
-  function placa(tx,ty,texto,sub,aviso){
+  function placa(tx,ty,texto,sub,aviso,zonaId){
     var livre=null;
     for(var anel=0;anel<=40&&!livre;anel++)
       for(var ang=0;ang<16&&!livre;ang++){
@@ -11214,32 +11888,32 @@ function buildWorld(){
       }
     if(!livre)return;
     props.push({x:livre.x,y:livre.y,r:0,tipo:"placaRota",texto:texto,
-      sub:sub||"",aviso:aviso||""});
+      sub:sub||"",aviso:aviso||"",zonaId:zonaId||null});
   }
-  placa(292,797,"REFÚGIO ↑","Lv.1–15 · siga a estrada");
-  placa(300,740,"REFÚGIO ↑","Lv.1–15");
-  placa(330,640,"MIDGARD ↑","cidade principal");
-  placa(340,560,"MIDGARD ↑","cidade principal");
+  placa(292,797,"📜 MISSÕES ↑","fale com a Lia na Praia");
+  placa(300,740,"⚓ PORTO / FLORESTA ↑","caça Lv.1–25 · missões liberam");
+  placa(330,640,"🕳️ SUBSOLO -1 ↑","Refúgio Lv.50 · missão na Praia");
+  placa(340,560,"🕳️ SUBSOLO -1 ↑","escada no antigo Midgard");
   placa(305,716,"🏖️ Praia dos Novatos","Lv.1–10 · área segura ao sul");
-  placa(305,644,"🧭 Refúgio Inicial","banco · lojas · treino");
-  placa(355,543,"🏘️ Midgard","banco · ferreiro · treino");
-  placa(371,345,"🏰 Fortaleza","Lv.25+ · lojas e treino");
-  placa(210,710,"⚓ Porto da Enseada","Lv.1–5");
-  placa(295,646,"🪨 Labirinto de Pedra","Lv.15–30");
-  placa(315,386,"🌲 Floresta Antiga","Lv.10–25");
-  placa(430,406,"🌾 Campos de Brisa","Lv.25–40");
-  placa(560,460,"🏜️ Deserto","Lv.40–80");
-  placa(565,560,"🐸 Pântano","Lv.80–130");
+  placa(305,644,"🪨 Labirinto de Pedra","Lv.15–30 · missão libera");
+  placa(355,543,"🕳️ Entrada do Subsolo -1","Refúgio Inicial Lv.50 lá embaixo");
+  placa(371,345,"🌲 Floresta / Campos","Lv.10–40 · missões liberam");
+  placa(210,710,"⚓ Porto da Enseada","Lv.1–5","", "porto");
+  placa(295,646,"🪨 Labirinto de Pedra","Lv.15–30","","labirinto");
+  placa(315,386,"🌲 Floresta Antiga","Lv.10–25","","floresta");
+  placa(430,406,"🌾 Campos de Brisa","Lv.25–40","","campos");
+  placa(560,460,"🏜️ Deserto","Lv.40–80","","deserto");
+  placa(565,560,"🐸 Pântano","Lv.80–130","","pantano");
   placa(415,726,"⚠️ Bosque de Outono","Lv.130–180 · perigo p/ novato!",
-    "⚠️ Bosque de Outono é Lv.130–180! Novato: volte pela estrada para o Refúgio/Midgard.");
-  placa(545,766,"⛰️ Montanhas","Lv.180–260");
-  placa(645,766,"🌋 Vulcão","Lv.260–380");
-  placa(715,675,"🏛️ Ruínas","Lv.380–500");
-  placa(695,563,"🌑 Terras Sombrias","Lv.500–650");
-  placa(785,282,"❄️ Terras Geladas","Lv.650–800");
-  placa(782,440,"😈 Reino Demônio","Lv.800–1000");
+    "⚠️ Bosque de Outono é Lv.130–180! Novato: volte pela estrada para a Praia.","outono");
+  placa(545,766,"⛰️ Montanhas","Lv.180–260","","montanhas");
+  placa(645,766,"🌋 Vulcão","Lv.260–380","","vulcao");
+  placa(715,675,"🏛️ Ruínas","Lv.380–500","","ruinas");
+  placa(695,563,"🌑 Terras Sombrias","Lv.500–650","","sombrias");
+  placa(785,282,"❄️ Terras Geladas","Lv.650–800","","geladas");
+  placa(782,440,"😈 Reino Demônio","Lv.800–1000","","demonio");
   placa(511,351,"⚔️ Portal da Arena","toque no portal p/ entrar");
-  placa(661,438,"🏰 Asgard","Lv.150+ · só pelo subsolo");
+  placa(661,438,"🏰 Asgard","Lv.650+ · missão na Fortaleza (-3)");
   /* fronteira segura natural da Praia: marquinhos ao redor */
   for(var mx=258;mx<=332;mx+=9)[763,837].forEach(function(my){
     if(!mapaColide("superficie",(mx+0.5)*48,(my+0.5)*48,4))
@@ -11293,6 +11967,7 @@ function indexarObstaculos(){
    com colisão). Sem móveis procedurais por cima. */
 function buildAndar(){
   obstacles=[];houses=[];decor=[];props=[];walls=[];cercas=[];
+  povoarCidadeDoAndar();
   indexarObstaculos();
   construirGrade();
 }
@@ -11308,6 +11983,7 @@ var BLOQUEIOS_CIDADE=null;
 function pertoDeCidade(x,y){
   for(var i=0;i<CIDADES_LISTA.length;i++){
     var c=CIDADES_LISTA[i];
+    if(c.mapa!==mapaAtual)continue;
     if(x>c.x1-220&&x<c.x2+220&&y>c.y1-220&&y<c.y2+220)return true;
   }
   return false;
@@ -11320,22 +11996,34 @@ function blocked(x,y,r){
     var item=rets[ri], rf=item.ref;
     if(item.tipo==="prop"&&Math.hypot(x-rf.x,y-rf.y)<r+rf.r*0.82) return true;
   }
-  if(mapaAtual==="superficie"&&pertoDeCidade(x,y)){
+  if(pertoDeCidade(x,y)){
     /* bonecos de treino e NPCs só bloqueiam perto deles (e só
        existem nas cidades: longe delas nem varre a lista, o
        A* chama blocked centenas de milhares de vezes) */
     if(!BLOQUEIOS_CIDADE){
       BLOQUEIOS_CIDADE=[];
-      TREINOS.forEach(function(t){BLOQUEIOS_CIDADE.push(t.x,t.y,19);});
-      MERCADORES.forEach(function(m){BLOQUEIOS_CIDADE.push(m.x,m.y,17);});
+      TREINOS.forEach(function(t){BLOQUEIOS_CIDADE.push(t.x,t.y,19,t.mapa);});
+      MERCADORES.forEach(function(m){BLOQUEIOS_CIDADE.push(m.x,m.y,17,m.mapa);});
     }
-    for(var b=0;b<BLOQUEIOS_CIDADE.length;b+=3){
+    for(var b=0;b<BLOQUEIOS_CIDADE.length;b+=4){
+      if(BLOQUEIOS_CIDADE[b+3]!==mapaAtual)continue;
       var dx=x-BLOQUEIOS_CIDADE[b], dy=y-BLOQUEIOS_CIDADE[b+1],
           rr=r+BLOQUEIOS_CIDADE[b+2];
       if(dx<rr&&dx>-rr&&dy<rr&&dy>-rr&&dx*dx+dy*dy<rr*rr)return true;
     }
   }
   return false;
+}
+/* cidade bloqueada tem barreira na borda: de fora não entra;
+   quem nasceu/chegou dentro (escada de Asgard, save antigo)
+   consegue sair andando, mas os serviços ficam trancados */
+function barreiraCidade(e,nx,ny){
+  if(e!==player||typeof cidadeBloqueadaEm!=="function")return false;
+  var destino=cidadeBloqueadaEm(nx,ny);
+  if(!destino)return false;
+  if(cidadeEm(e.x,e.y)===destino)return false; /* já dentro: pode sair */
+  avisarCidadeBloqueada(destino);
+  return true;
 }
 function moveEntity(e,dx,dy,r){
   /* subpassos de no máximo ~8px: com a Velocidade alta dos leveis
@@ -11344,8 +12032,8 @@ function moveEntity(e,dx,dy,r){
   var passos=Math.min(64,Math.max(1,Math.ceil(Math.hypot(dx,dy)/8)));
   var sx=dx/passos, sy=dy/passos;
   for(var i=0;i<passos;i++){
-    if(!blocked(e.x+sx,e.y,r)) e.x+=sx;
-    if(!blocked(e.x,e.y+sy,r)) e.y+=sy;
+    if(!blocked(e.x+sx,e.y,r)&&!barreiraCidade(e,e.x+sx,e.y)) e.x+=sx;
+    if(!blocked(e.x,e.y+sy,r)&&!barreiraCidade(e,e.x,e.y+sy)) e.y+=sy;
   }
 }
 /* monstro nunca ENTRA em área segura (cidade, nascimento ou
@@ -11417,6 +12105,7 @@ function novoJogador(classe,nome){
     inventario:[], equipados:equipadosIniciais(classe,0,0), mapa:"superficie",
     cidadeNatal:"praia", pergaminhosMidgard:0, pergaminhosAsgard:0, pergaminhosRetorno:0, pocoesGrandes:0,
     cidadesVisitadas:["praia"], bausAbertos:[],
+    missoes:{ativas:{},completas:[],cidades:["praia"],zonas:["praia"]},
     flechas:classe==="arqueiro"?30:0, conjuntos:[null,null,null], corRoupa:null,
     tempoTreinoSessao:0, treinoOfflineMin:0, bauOasisAberto:false,
     bancoItens:[], bancoMoedas:0, pityChefes:{},
@@ -11435,6 +12124,7 @@ function montarSave(){
     bancoItens:player.bancoItens||[], bancoMoedas:player.bancoMoedas||0,
     cidadeNatal:player.cidadeNatal||"praia",
     cidadesVisitadas:player.cidadesVisitadas||["praia"],
+    missoes:estadoMissoes(), cidadesAndares:1,
     bausAbertos:player.bausAbertos||[],
     pergaminhosMidgard:player.pergaminhosMidgard||0,
     pergaminhosAsgard:player.pergaminhosAsgard||0,
@@ -11495,6 +12185,54 @@ function aplicarSave(s){
     player.cidadeNatal="praia";
     player.cidadesVisitadas=["praia"];
   }
+  /* missões de liberação: save novo traz o estado; save antigo
+     (sem o campo) não perde acesso — cidade já visitada conta
+     como liberada e zona cuja faixa o nível já alcançava também */
+  if(s.missoes&&typeof s.missoes==="object"){
+    var em={ativas:{},completas:[],cidades:["praia"],zonas:["praia"]};
+    if(Array.isArray(s.missoes.cidades))
+      s.missoes.cidades.forEach(function(id){
+        if(CIDADES[id]&&em.cidades.indexOf(id)<0)em.cidades.push(id);});
+    if(Array.isArray(s.missoes.zonas))
+      s.missoes.zonas.forEach(function(id){
+        if(ZONAS_CACA[id]&&em.zonas.indexOf(id)<0)em.zonas.push(id);});
+    if(Array.isArray(s.missoes.completas))
+      s.missoes.completas.forEach(function(id){
+        if(missaoPorId(id)&&em.completas.indexOf(id)<0)em.completas.push(id);});
+    if(s.missoes.ativas&&typeof s.missoes.ativas==="object")
+      Object.keys(s.missoes.ativas).forEach(function(id){
+        var m=missaoPorId(id); if(!m||em.completas.indexOf(id)>=0)return;
+        var prog=Array.isArray(s.missoes.ativas[id])?s.missoes.ativas[id]:[];
+        em.ativas[id]=m.objetivos.map(function(o,i){
+          var v=Math.floor(Number(prog[i]));
+          return isFinite(v)?clamp(v,0,metaObjetivo(o)):0;});
+      });
+    player.missoes=em;
+  }else{
+    var legado={ativas:{},completas:[],cidades:["praia"],zonas:["praia"]};
+    (player.cidadesVisitadas||[]).forEach(function(id){
+      if(CIDADES[id]&&legado.cidades.indexOf(id)<0)legado.cidades.push(id);});
+    var nivelMinZona={porto:1,floresta:10,labirinto:15,campos:25,deserto:40,
+      pantano:80,outono:130,montanhas:180,vulcao:260,ruinas:380,sombrias:500,
+      geladas:650,demonio:800,andar1:50,andar2:150,andar3:350,andar4:650};
+    Object.keys(nivelMinZona).forEach(function(id){
+      if(player.nivel>=nivelMinZona[id])legado.zonas.push(id);});
+    /* quem já visitou cidade de andar fundo já caçava nos andares
+       do caminho: libera a caça deles também */
+    var andarPorCidade={refugio:1,midgard:2,fortaleza:3,asgard:4};
+    legado.cidades.forEach(function(id){
+      var ate=andarPorCidade[id]||0;
+      for(var ai=1;ai<=ate;ai++)
+        if(legado.zonas.indexOf("andar"+ai)<0)legado.zonas.push("andar"+ai);
+    });
+    MISSOES.forEach(function(m){
+      var liberado=m.liberaTipo==="cidade"
+        ?legado.cidades.indexOf(m.libera)>=0
+        :legado.zonas.indexOf(m.libera)>=0;
+      if(liberado)legado.completas.push(m.id);
+    });
+    player.missoes=legado;
+  }
   player.bausAbertos=Array.isArray(s.bausAbertos)
     ?s.bausAbertos.filter(function(id){return typeof id==="string";}).slice(0,200):[];
   player.pergaminhosMidgard=clamp(Math.floor(Number(s.pergaminhosMidgard))||0,0,999999999);
@@ -11513,6 +12251,25 @@ function aplicarSave(s){
     player.mapa=s.mapa;
     player.x=deUnidade(clamp(Number(s.x),0,1000));
     player.y=deUnidade(clamp(Number(s.y),0,1000));
+    /* cidades espalhadas pelos andares: quem estava salvo dentro
+       do Refúgio/Midgard/Fortaleza antigos da superfície acorda
+       na praça da mesma cidade, no andar novo dela */
+    if(!s.cidadesAndares&&player.mapa==="superficie"){
+      var sitiosAntigos=[
+        {id:"refugio",x1:270*48,y1:645*48,x2:340*48,y2:715*48},
+        {id:"midgard",x1:230*48,y1:460*48,x2:410*48,y2:542*48},
+        {id:"fortaleza",x1:312*48,y1:268*48,x2:408*48,y2:344*48}];
+      for(var si=0;si<sitiosAntigos.length;si++){
+        var sitio=sitiosAntigos[si];
+        if(player.x>=sitio.x1&&player.x<=sitio.x2&&
+           player.y>=sitio.y1&&player.y<=sitio.y2){
+          var cidadeNovaPos=CIDADES[sitio.id];
+          player.mapa=cidadeNovaPos.mapa;
+          player.x=cidadeNovaPos.praca.x; player.y=cidadeNovaPos.praca.y;
+          break;
+        }
+      }
+    }
     if(mapaColide(player.mapa,player.x,player.y,18)){
       var livreSave=pontoAndavelPerto(player.mapa,player.x,player.y);
       if(livreSave){player.x=livreSave.x;player.y=livreSave.y;}
@@ -11659,9 +12416,15 @@ function pontoSpawnValido(mapa,x,y){
     if(Math.hypot(x-NASCIMENTO.x,y-NASCIMENTO.y)<1344)return false;
     for(var i=0;i<CIDADES_LISTA.length;i++){
       var c=CIDADES_LISTA[i];
+      if(c.mapa!=="superficie")continue;
       if(Math.hypot(x-c.praca.x,y-c.praca.y)<768)return false;
     }
   }else{
+    /* cidade do andar é área segura: monstro não nasce dentro */
+    if(cidadeEm(x,y,mapa))return false;
+    var cidadeAndar=cidadeDoMapa(mapa);
+    if(cidadeAndar&&Math.hypot(x-cidadeAndar.praca.x,y-cidadeAndar.praca.y)<576)
+      return false;
     var chegadas=pontosDeChegada(mapa);
     for(var j=0;j<chegadas.length;j++)
       if(Math.hypot(x-chegadas[j].x,y-chegadas[j].y)<chegadas[j].raio+96)
@@ -11857,7 +12620,9 @@ function mostrarBanner(){
 /* ---------- combate ---------- */
 function monstroMaisPerto(maxDist){
   var best=null,bd=maxDist;
-  monsters.forEach(function(m){var d=dist(player,m);if(d<bd){bd=d;best=m;}});
+  monsters.forEach(function(m){
+    if(monstroDeZonaBloqueada(m))return;
+    var d=dist(player,m);if(d<bd){bd=d;best=m;}});
   return best;
 }
 /* ---------- treino de habilidades (skillar) ---------- */
@@ -11884,16 +12649,17 @@ function ganharSkillXp(tipo,qtd){
 function bonecoDaClasse(){
   var best=TREINO,bd=1e18;
   TREINOS.forEach(function(t){
-    if(t.classe!==player.classe)return;
+    if(t.classe!==player.classe||t.mapa!==mapaAtual)return;
     var d=Math.hypot(player.x-t.x,player.y-t.y);
     if(d<bd){bd=d;best=t;}
   });
   return best;
 }
 function bonecoPerto(){
-  if(mapaAtual!=="superficie")return null;
   var best=null,bd=170;
-  TREINOS.forEach(function(t){var d=Math.hypot(player.x-t.x,player.y-t.y);if(d<bd){bd=d;best=t;}});
+  TREINOS.forEach(function(t){
+    if(t.mapa!==mapaAtual)return;
+    var d=Math.hypot(player.x-t.x,player.y-t.y);if(d<bd){bd=d;best=t;}});
   return best;
 }
 function pertoDoTreino(){return !!bonecoPerto();}
@@ -11901,6 +12667,9 @@ function maestriaDoBoneco(boneco){return MAESTRIA_POR_CLASSE[boneco.classe];}
 function iniciarTreino(boneco){
   if(paused||!running||player.hp<=0)return;
   boneco=boneco||bonecoPerto()||bonecoDaClasse();
+  if(boneco&&!cidadeLiberada(boneco.cidade)){
+    avisarCidadeBloqueada(CIDADES[boneco.cidade]); return;
+  }
   if(Math.hypot(player.x-boneco.x,player.y-boneco.y)>170){
     toast("🏋️ Chegue bem perto do boneco/alvo/cristal para treinar — toque nele e o personagem anda até lá.");
     beep(140,0.12,"square",0.04); return;
@@ -12056,6 +12825,11 @@ function habilidade(){
   atualizarHUD();
 }
 function ferirMonstro(m,danoBase,ang,fonte){
+  if(monstroDeZonaBloqueada(m)){
+    floater(m.x,m.y-m.r-10,"🔒 zona bloqueada","#ffb0a3",15);
+    avisarZonaBloqueada(zonaDoMonstro(m));
+    return;
+  }
   var crit=Math.random()<0.12;
   var dano=Math.max(1,Math.round(danoBase*rand(0.85,1.15)*(crit?1.6:1)));
   m.hp-=dano; m.flash=0.14; m.aggro=true; m.semDanoT=0;
@@ -12073,6 +12847,7 @@ function matarMonstro(m){
     logMsg("🎯 Alvo derrotado: "+MONSTROS[m.tipo].nome+"! Toque em outro monstro para atacar.","verde");}
   var def=MONSTROS[m.tipo];
   player.kills++;
+  registrarKillMissao(m);
   burst(m.x,m.y,def.cor,def.chefe?60:22,def.chefe?260:180); beep(180,0.18,"triangle",0.06);
   ganharXP(m.xp);
   floater(m.x,m.y-34,"+"+m.xp+" XP","#c9a7ff",15);
@@ -12234,16 +13009,19 @@ function emCombate(){
 }
 function usarPergaminho(cidadeId,retorno){
   var cidade=CIDADES[cidadeId]; if(!cidade)return;
+  if(!cidadeLiberada(cidadeId)){
+    avisarCidadeBloqueada(cidade); return;
+  }
   var campo=retorno?"pergaminhosRetorno":
     cidadeId==="asgard"?"pergaminhosAsgard":"pergaminhosMidgard";
   var qtd=player[campo]||0;
   if(qtd<=0){toast(retorno?"📜 Sem Pergaminho de Retorno! Compre nos suprimentos de qualquer cidade.":
-    "📜 Sem Pergaminho de "+cidade.nome+"! Compre nos suprimentos de Midgard/Asgard.");beep(140,0.12,"square",0.04);return;}
+    "📜 Sem Pergaminho de "+cidade.nome+"! Compre nos suprimentos das cidades.");beep(140,0.12,"square",0.04);return;}
   if(retorno&&(player.cidadesVisitadas||[]).indexOf(cidadeId)<0){
     toast("📜 "+cidade.nome+" ainda não foi visitada — o Pergaminho de Retorno só volta para cidade já conhecida.");
     beep(140,0.12,"square",0.04);return;}
-  if(cidadeId==="asgard"&&player.nivel<150){
-    toast("📜 O Pergaminho de Asgard exige Lv.150 (você é Lv."+player.nivel+").");beep(140,0.12,"square",0.04);return;}
+  if(cidadeId==="midgard"&&(player.cidadesVisitadas||[]).indexOf("midgard")<0){
+    toast("📜 Midgard ainda não foi descoberta: libere pela missão do Bento no Refúgio (-1) e chegue lá descendo ao -2.");beep(140,0.12,"square",0.04);return;}
   if(cidadeId==="asgard"&&(player.cidadesVisitadas||[]).indexOf("asgard")<0){
     toast("📜 Asgard ainda não foi descoberta: chegue lá pelo subsolo (desça até o -4, atravesse e suba) para liberar o pergaminho.");
     beep(140,0.12,"square",0.04);return;}
@@ -12270,7 +13048,7 @@ function concluirTeleporte(){
   else player.pergaminhosMidgard--;
   player.cidadeNatal=cidade.id;
   alvo=null; habilidadePendente=false; limparMovimento();
-  if(mapaAtual!=="superficie")trocarMapa("superficie",cidade.praca.x,cidade.praca.y);
+  if(mapaAtual!==cidade.mapa)trocarMapa(cidade.mapa,cidade.praca.x,cidade.praca.y);
   else{player.x=cidade.praca.x;player.y=cidade.praca.y;}
   player.venenoT=0;player.venenoDps=0; zonaAtual="";
   burst(player.x,player.y-12,"#b79cff",34,190); beep(1180,0.25,"sine",0.07);
@@ -12342,9 +13120,16 @@ function coletar(d){
 
 /* ---------- mercadores e loja ---------- */
 function mercadorPerto(){
-  if(mapaAtual!=="superficie")return null;
   var best=null,bd=225;
-  MERCADORES.forEach(function(m){var d=Math.hypot(player.x-m.x,player.y-m.y);if(d<bd){bd=d;best=m;}});
+  MERCADORES.forEach(function(m){
+    if(m.mapa!==mapaAtual)return;
+    var d=Math.hypot(player.x-m.x,player.y-m.y);if(d<bd){bd=d;best=m;}});
+  return best;
+}
+function aldeaoPerto(){
+  var best=null,bd=240;
+  villagers.forEach(function(v){
+    var d=Math.hypot(player.x-v.x,player.y-v.y);if(d<bd){bd=d;best=v;}});
   return best;
 }
 function itemLoja(item,descExtra,mercador){
@@ -12382,11 +13167,11 @@ function itensPergaminhos(mercador){
       desc:"Volta para uma cidade já visitada (escolha na Bolsa de Poções), fora de combate, e define ela como cidade natal. Asgard só depois da primeira chegada pelo subsolo. Você tem "+formatarNumero(player.pergaminhosRetorno||0)+".",
       pode:true },
     { id:"pergMidgard", ico:"📜", nome:"Pergaminho de Midgard", preco:precoLojaEditor("pergMidgard",80,mercador?mercador.cidade:null),
-      desc:"Teleporta para Midgard fora de combate (3s parado) e define Midgard como cidade natal. Você tem "+(player.pergaminhosMidgard||0)+".",
-      pode:true },
+      desc:"Teleporta para Midgard (Subsolo -2) fora de combate (3s parado) e define Midgard como cidade natal. Exige a missão do Bento no Refúgio (-1) entregue e Midgard já descoberta"+(!cidadeLiberada("midgard")?" (Midgard bloqueada)":"")+((player.cidadesVisitadas||[]).indexOf("midgard")<0?" (Midgard ainda não descoberta)":"")+". Você tem "+(player.pergaminhosMidgard||0)+".",
+      pode:cidadeLiberada("midgard")&&(player.cidadesVisitadas||[]).indexOf("midgard")>=0 },
     { id:"pergAsgard", ico:"📜", nome:"Pergaminho de Asgard", preco:precoLojaEditor("pergAsgard",400,mercador?mercador.cidade:null),
-      desc:"Teleporta para Asgard fora de combate (3s parado) e define Asgard como cidade natal. Exige Lv.150 e já ter chegado a Asgard pelo subsolo"+(player.nivel<150?" (você é Lv."+player.nivel+")":"")+((player.cidadesVisitadas||[]).indexOf("asgard")<0?" (Asgard ainda não descoberta)":"")+". Você tem "+(player.pergaminhosAsgard||0)+".",
-      pode:player.nivel>=150&&(player.cidadesVisitadas||[]).indexOf("asgard")>=0 }
+      desc:"Teleporta para Asgard fora de combate (3s parado) e define Asgard como cidade natal. Exige a missão da Marta na Fortaleza (-3) entregue e já ter chegado a Asgard pelo subsolo"+(!cidadeLiberada("asgard")?" (Asgard bloqueada)":"")+((player.cidadesVisitadas||[]).indexOf("asgard")<0?" (Asgard ainda não descoberta)":"")+". Você tem "+(player.pergaminhosAsgard||0)+".",
+      pode:cidadeLiberada("asgard")&&(player.cidadesVisitadas||[]).indexOf("asgard")>=0 }
   ];
 }
 function itensDaLoja(mercador){
@@ -12442,6 +13227,10 @@ function itensDaLoja(mercador){
 function abrirLoja(mercador){
   if(!mercador)mercador=mercadorPerto();
   if(!mercador){abrirMenuLoja();return;}
+  if(!cidadeLiberada(mercador.cidade)){
+    avisarCidadeBloqueada(CIDADES[mercador.cidade]);
+    return;
+  }
   pararTreino(); limparMovimento();
   lojaAberta=mercador; paused=true; abaLoja="comprar"; confirmacaoLoja=null;
   document.getElementById("inv").classList.add("hidden");
@@ -12453,9 +13242,9 @@ function abrirLoja(mercador){
 /* botão Loja longe dos NPCs: listinha dos 3 locais; escolher faz o
    personagem andar até o NPC (a interação principal é tocar nele) */
 function abrirMenuLoja(){
-  if(mapaAtual!=="superficie"){
-    toast("🛒 Os NPCs ficam nas cidades da superfície. Volte pelas escadas ou use um pergaminho de cidade.");
-    logMsg("🛒 Cidades: Praia dos Novatos, Refúgio Inicial, Midgard, Fortaleza e Asgard (só pelo subsolo). Cofre compartilhado em todas.","azul");
+  if(!cidadeDoMapa(mapaAtual)){
+    toast("🛒 Este andar não tem cidade. Cidades: Praia (Superfície), Refúgio (-1), Midgard (-2), Fortaleza (-3) e Asgard (leste, pelo -4).");
+    logMsg("🛒 Cidades por andar: Praia dos Novatos na Superfície, Refúgio no -1, Midgard no -2, Fortaleza no -3 e Asgard no leste pelo -4. Cofre compartilhado em todas.","azul");
     beep(140,0.12,"square",0.04); return;
   }
   pararTreino(); limparMovimento();
@@ -12470,20 +13259,32 @@ function abrirMenuLoja(){
 }
 function irAteNpc(merc){
   alvo=null; habilidadePendente=false; pararTreino();
-  if(Math.hypot(player.x-merc.x,player.y-merc.y)<225){limparMovimento();abrirLoja(merc);return;}
+  if(!cidadeLiberada(merc.cidade)){
+    avisarCidadeBloqueada(CIDADES[merc.cidade]); return;
+  }
+  if(merc.mapa===mapaAtual&&
+     Math.hypot(player.x-merc.x,player.y-merc.y)<225){limparMovimento();abrirLoja(merc);return;}
   fecharLoja();
-  if(!irPara(merc.x,merc.y+(merc.frenteDist||78)*(merc.frente||1),{tipo:"mercador",mercador:merc},true))
-    toast("🚧 Não consegui traçar caminho até "+merc.local+" ("+CIDADES[merc.cidade].nome+") — toque no chão para andar até lá.");
-  else toast(merc.ico+" Indo até "+merc.local+" em "+CIDADES[merc.cidade].nome+"…");
+  var destinoY=merc.y+(merc.frenteDist||78)*(merc.frente||1);
+  var ok=merc.mapa===mapaAtual
+    ?irPara(merc.x,destinoY,{tipo:"mercador",mercador:merc},true)
+    :irParaDestinoMapa(merc.mapa,merc.x,destinoY,{tipo:"mercador",mercador:merc});
+  if(!ok)
+    toast("🚧 Não consegui traçar caminho até "+merc.local+" ("+CIDADES[merc.cidade].nome+") — toque no mapa para marcar o destino.");
+  else toast(merc.ico+" Indo até "+merc.local+" em "+CIDADES[merc.cidade].nome+
+    " ("+MAPAS[merc.mapa].nome+")…");
 }
 function viajarParaCidade(cidade){
+  if(!cidadeLiberada(cidade.id)){
+    avisarCidadeBloqueada(cidade); return;
+  }
   if(emCombate()){
     toast("⚔️ Não dá para viajar em combate — afaste-se dos monstros primeiro.");
     beep(140,0.12,"square",0.04); return;
   }
   fecharLoja();
   alvo=null; habilidadePendente=false; limparMovimento(); pararTreino();
-  if(mapaAtual!=="superficie")trocarMapa("superficie",cidade.praca.x,cidade.praca.y);
+  if(mapaAtual!==cidade.mapa)trocarMapa(cidade.mapa,cidade.praca.x,cidade.praca.y);
   else{player.x=cidade.praca.x; player.y=cidade.praca.y;}
   player.cidadeNatal=cidade.id; zonaAtual="";
   burst(player.x,player.y-10,"#8fd0ff",22,160);
@@ -12516,9 +13317,9 @@ function renderLoja(){
   document.getElementById("shopSellTop").innerHTML="";
   document.getElementById("shopHint").textContent=
     lojaAberta.id==="specialist"
-    ?"O Specialist de Asgard vende poções maiores, pergaminhos de cidade e a Bolsa dimensional. Pergaminho de Asgard exige Lv.150 e Asgard já descoberta pelo subsolo."
+    ?"O Specialist de Asgard vende poções maiores, pergaminhos de cidade e a Bolsa dimensional. Pergaminho de Asgard exige a missão da Fortaleza entregue e Asgard já descoberta pelo subsolo."
     :lojaAberta.id==="pocoes"
-    ?("Suprimentos de "+CIDADES[lojaAberta.cidade].nome+": poções, flechas e pergaminhos de cidade (Midgard; Asgard Lv.150, após descobrir Asgard pelo subsolo). Usar um pergaminho fora de combate teleporta e define a cidade natal. No computador: poção de vida na tecla "+nomeTecla(teclas.pocaoVida)+" · mana na tecla "+nomeTecla(teclas.pocaoMana)+" (configurável em Atalhos).")
+    ?("Suprimentos de "+CIDADES[lojaAberta.cidade].nome+": poções, flechas e pergaminhos de cidade (Midgard/Asgard só após liberar pela missão e descobrir a cidade). Usar um pergaminho fora de combate teleporta e define a cidade natal. No computador: poção de vida na tecla "+nomeTecla(teclas.pocaoVida)+" · mana na tecla "+nomeTecla(teclas.pocaoMana)+" (configurável em Atalhos).")
     :("Equipamentos em "+CIDADES[lojaAberta.cidade].nome+". Peças compradas vão para a sua Mochila ("+espacosUsados()+"/"+capacidadeInventario()+" espaços) — abra o Inventário para equipar. Na aba Vender, você vende drops que não usa.");
   var box=document.getElementById("shopItems"); box.innerHTML="";
   itensDaLoja(lojaAberta).forEach(function(item){
@@ -12559,22 +13360,27 @@ function renderMenuLoja(){
       descricoes[merc.id],"Ir até lá","Andar até "+merc.local+" em "+cidade.nome,
       function(){irAteNpc(merc);},false,null));
   });
-  /* viagem rápida: cidade visitada a pé fica desbloqueada;
+  /* viagem rápida: cidade liberada pela missão e já visitada;
      viajar fora de combate também define a cidade natal */
   box.appendChild(el("p","shopHint",
-    "🧭 Viajar entre cidades (fora de combate). Cidade nova desbloqueia ao visitar a pé; "+
-    "a progressão é Praia → Refúgio → Midgard → Fortaleza Lv.25, e Asgard só pelo subsolo "+
-    "(descer até o -4, atravessar e subir)."));
+    "🧭 Viajar entre cidades (fora de combate). Cada cidade libera com a missão "+
+    "do aldeão da cidade anterior e desbloqueia a viagem ao visitar a pé: "+
+    "Praia (Superfície) → Refúgio (-1) → Midgard (-2) → Fortaleza (-3) → "+
+    "Asgard (leste, descendo até o -4, atravessando e subindo)."));
   cidadesOrdenadas().forEach(function(c){
     var visitada=(player.cidadesVisitadas||[]).indexOf(c.id)>=0;
+    var liberada=cidadeLiberada(c.id);
     var aqui=cidadeEm(player.x,player.y)===c;
-    box.appendChild(linhaVenda(c.icone,
-      c.nome+" · Lv."+c.nivelRec+"+"+(player.cidadeNatal===c.id?" · cidade natal":""),null,
-      aqui?"Você está aqui.":visitada?"Viajar para a praça e definir como cidade natal (respawn).":
-        "Ainda não visitada: chegue a pé para desbloquear a viagem.",
-      aqui?"Aqui":visitada?"Viajar":"🔒 Visite a pé",
+    box.appendChild(linhaVenda(liberada?c.icone:"🔒",
+      c.nome+" · "+MAPAS[c.mapa].nome+" · Lv."+c.nivelRec+"+"+
+        (player.cidadeNatal===c.id?" · cidade natal":""),null,
+      aqui?"Você está aqui.":
+        !liberada?"Bloqueada — "+textoMissaoQueLibera("cidade",c.id)+".":
+        visitada?"Viajar para a praça e definir como cidade natal (respawn).":
+        "Liberada pela missão: chegue a pé uma vez para desbloquear a viagem.",
+      aqui?"Aqui":!liberada?"🔒 Missão":visitada?"Viajar":"🔒 Visite a pé",
       "Viajar para "+c.nome,
-      function(){viajarParaCidade(c);},!visitada||aqui,null));
+      function(){viajarParaCidade(c);},!liberada||!visitada||aqui,null));
   });
 }
 /* ---------- banco: cofre de itens + saldo de moedas ---------- */
@@ -12705,7 +13511,7 @@ function comprar(item){
     else{player.pocoesMana++;logMsg("🔵 Comprou poção de mana por "+item.preco+" moedas (total "+player.pocoesMana+").","azul");}
   }else if(item.id==="pocaoGrande"||item.id==="pergMidgard"||item.id==="pergAsgard"||item.id==="pergRetorno"){
     var campo=item.id==="pocaoGrande"?"pocoesGrandes":item.id==="pergMidgard"?"pergaminhosMidgard":item.id==="pergRetorno"?"pergaminhosRetorno":"pergaminhosAsgard";
-    if(item.id==="pergAsgard"&&player.nivel<150){toast("📜 O Pergaminho de Asgard exige Lv.150.");beep(140,0.12,"square",0.04);return;}
+    if(item.id==="pergAsgard"&&!cidadeLiberada("asgard")){avisarCidadeBloqueada(CIDADES.asgard);return;}
   if(item.id==="pergAsgard"&&(player.cidadesVisitadas||[]).indexOf("asgard")<0){toast("📜 Asgard ainda não foi descoberta pelo subsolo — o pergaminho só libera depois da primeira chegada.");beep(140,0.12,"square",0.04);return;}
     if((player[campo]||0)<=0&&espacosUsados()>=capacidadeInventario()){
       toast("🎒 Inventário cheio ("+espacosUsados()+"/"+capacidadeInventario()+")! Venda itens ou equipe uma bolsa maior antes de comprar.");
@@ -13043,16 +13849,36 @@ function renderMapAreas(){
   var view=mapaViewId(), lista;
   if(view!=="superficie"){
     var s=SUBSOLOS[view];
-    lista=[{ id:view, nome:s.nome+" · "+s.tema, icone:s.icone,
-             niveis:"passagem + caça espelhada "+s.niveis, cx:500*48, cy:500*48 }]
-      .concat((PORTAIS[view]||[]).map(function(pt){
+    var cidadeAndar=cidadeDoMapa(view);
+    lista=[];
+    if(cidadeAndar)lista.push({ id:cidadeAndar.id,
+      nome:cidadeAndar.nome+(cidadeLiberada(cidadeAndar.id)?"":" 🔒"),
+      icone:cidadeAndar.icone,
+      niveis:cidadeLiberada(cidadeAndar.id)
+        ?"área segura · Lv."+cidadeAndar.nivelRec+"+"
+        :"bloqueada · "+textoMissaoQueLibera("cidade",cidadeAndar.id),
+      cx:cidadeAndar.x, cy:cidadeAndar.y });
+    lista.push({ id:view,
+      nome:s.nome+" · "+s.tema+(zonaLiberada(view)?"":" 🔒"), icone:s.icone,
+      niveis:zonaLiberada(view)?"passagem + caça espelhada "+s.niveis
+        :"caça bloqueada · "+textoMissaoQueLibera("zona",view),
+      cx:500*48, cy:500*48 });
+    lista=lista.concat((PORTAIS[view]||[]).map(function(pt){
         return { id:"escada_"+pt.nome, nome:pt.nome,
                  icone:pt.tipo==="escadaSobe"?"⬆️":"⬇️",
                  niveis:pt.rotulo, cx:pt.x, cy:pt.y };}));
   }else{
-    lista=cidadesOrdenadas().map(function(c){return { id:c.id, nome:c.nome, icone:c.icone,
-        niveis:"área segura · Lv."+c.nivelRec+"+", cx:c.x, cy:c.y };})
-      .concat(AREAS.map(function(a){return a;}));
+    lista=cidadesOrdenadas().filter(function(c){return c.mapa==="superficie";})
+      .map(function(c){return { id:c.id,
+        nome:c.nome+(cidadeLiberada(c.id)?"":" 🔒"), icone:c.icone,
+        niveis:cidadeLiberada(c.id)?"área segura · Lv."+c.nivelRec+"+"
+          :"bloqueada · "+textoMissaoQueLibera("cidade",c.id),
+        cx:c.x, cy:c.y };})
+      .concat(AREAS.map(function(a){
+        if(CIDADES[a.id]||a.id==="arena"||zonaLiberada(a.id))return a;
+        return {id:a.id,nome:a.nome+" 🔒",icone:a.icone,
+          niveis:a.niveis+" · missão libera",cx:a.cx,cy:a.cy};
+      }));
   }
   el2.innerHTML=lista.map(function(a){
     var aqui=view===mapaAtual&&a.id===atual.id;
@@ -13349,6 +14175,11 @@ function limparMovimento(){
 }
 /* manda o personagem andar até (x,y); ao chegar, executa a ação pendente */
 function irPara(x,y,acao,mostrarMarcador,manterRota){
+  var cidadeDestino=cidadeBloqueadaEm(x,y);
+  if(cidadeDestino&&cidadeEm(player.x,player.y)!==cidadeDestino){
+    avisarCidadeBloqueada(cidadeDestino);
+    return false;
+  }
   if(!manterRota){avisarRotaCancelada();rotaEscadas=null;}
   var novo=calcularCaminho(player.x,player.y,x,y);
   if(!novo||!novo.length){
@@ -13504,12 +14335,18 @@ function descricaoRotaEscadas(passos){
 }
 /* destino marcado no mapa (qualquer andar): direto se der para
    andar, rota pelas escadas se não der, aviso no log se nem assim */
-function irParaDestinoMapa(mapaDestino,x,y){
+function irParaDestinoMapa(mapaDestino,x,y,acaoFinal){
+  var cidadeDestino=cidadeBloqueadaEm(x,y,mapaDestino);
+  if(cidadeDestino&&!(mapaAtual===mapaDestino&&
+       cidadeEm(player.x,player.y)===cidadeDestino)){
+    avisarCidadeBloqueada(cidadeDestino);
+    return false;
+  }
   alvo=null; habilidadePendente=false; pararTreino();
   var plano=planejarRotaEscadas(mapaDestino,x,y);
   if(plano&&plano.direto){
     rotaEscadas=null;
-    if(irPara(x,y,null,true)){
+    if(irPara(x,y,acaoFinal||null,true)){
       toast("📍 Destino marcado ("+coordTexto(x,y)+") — andando até lá!");
       return true;
     }
@@ -13524,7 +14361,7 @@ function irParaDestinoMapa(mapaDestino,x,y){
     return false;
   }
   rotaEscadas={destinoMapa:mapaDestino,destinoX:x,destinoY:y,
-    passos:plano.passos,passo:0,replanejamentos:0};
+    passos:plano.passos,passo:0,replanejamentos:0,acaoFinal:acaoFinal||null};
   var rotaTxt=descricaoRotaEscadas(plano.passos);
   logMsg("🧭 Rota pelas escadas: "+rotaTxt+" — andando sozinho até "+
     MAPAS[mapaDestino].nome+" ("+coordTexto(x,y)+
@@ -13540,7 +14377,9 @@ function executarPassoRota(){
   var passo=rotaEscadas.passos[rotaEscadas.passo];
   if(!passo){ /* chegou ao destino final */
     var nomeDestino=MAPAS[rotaEscadas.destinoMapa].nome;
+    var acaoFinal=rotaEscadas.acaoFinal;
     rotaEscadas=null; limparMovimento(); limparToast();
+    if(acaoFinal){executarAcao(acaoFinal);return true;}
     logMsg("📍 Você chegou ao destino em "+nomeDestino+".","verde");
     toast("📍 Chegou ao destino!",1.4);
     atualizarHUD();
@@ -13600,6 +14439,9 @@ function bauAberto(pr){
 }
 function abrirBauOasis(pr){
   pr=pr||{id:"bau_praia",nivel:1,nome:"Baú da Praia dos Novatos"};
+  if(pr.cidade&&!cidadeLiberada(pr.cidade)){
+    avisarCidadeBloqueada(CIDADES[pr.cidade]); return;
+  }
   if(bauAberto(pr)){
     toast("🧰 "+(pr.nome||"Este baú")+" já foi aberto por você.");
     beep(220,0.12,"square",0.04); return;
@@ -13623,7 +14465,8 @@ function abrirBauOasis(pr){
 }
 function executarAcao(acao){
   if(!acao)return;
-  if(acao.tipo==="mercador")abrirLoja(acao.mercador);
+  if(acao.tipo==="missoes")abrirMissoes(acao.cidade);
+  else if(acao.tipo==="mercador")abrirLoja(acao.mercador);
   else if(acao.tipo==="treino")iniciarTreino(acao.boneco);
   else if(acao.tipo==="item"&&acao.drop&&drops.indexOf(acao.drop)>=0){
     if(coletar(acao.drop))drops=drops.filter(function(d){return d!==acao.drop;});
@@ -13634,7 +14477,7 @@ function executarAcao(acao){
     beep(320,0.25,"triangle",0.06);
     var avisoPortal=pt.rotulo+" — você está em "+MAPAS[pt.destino].nome+".";
     if(pt.destino==="andar1"&&pt.nome.indexOf("oeste")>=0)
-      avisoPortal+=" ⚠️ Rede oeste: monstros Lv.50–150 e as saídas ligam Midgard, Floresta, Deserto, Pântano e Terras Sombrias — sair por outra escada pula a rota da superfície.";
+      avisoPortal+=" ⚠️ Rede oeste: Refúgio Inicial aqui no -1, monstros Lv.50–150 e saídas para Floresta, Deserto, Pântano e Terras Sombrias — sair por outra escada pula a rota da superfície.";
     if(pt.tipo==="portalArena")
       avisoPortal=pt.nome+": toque no portal para atravessar de volta.";
     trocarMapa(pt.destino,pt.spawnX,pt.spawnY,avisoPortal);
@@ -13732,6 +14575,10 @@ function alcanceHabilidade(){
   return player.classe==="guerreiro"?140:340;
 }
 function definirAlvo(m){
+  if(monstroDeZonaBloqueada(m)){
+    avisarZonaBloqueada(zonaDoMonstro(m));
+    return;
+  }
   alvo=m; habilidadePendente=false; replanAlvoTimer=0;
   limparMovimento();
   pararTreino();
@@ -13835,7 +14682,7 @@ function atualizar(dt){
   player.mana=clamp(player.mana+(naVila?player.manaMax*0.08:Math.max(4.2,player.manaMax*0.012))*dt,0,player.manaMax);
   if(naVila!==player._naVila){player._naVila=naVila;
     if(naVila)toast(dentroDoRefugio(player.x,player.y)
-      ?"🏖️ Praia dos Novatos — área segura, sem monstros. Recuperando vida e mana."
+      ?"🏖️ Praia dos Novatos — área segura, sem monstros. Missões com a Lia. Recuperando vida e mana."
       :(cidadeEm(player.x,player.y)||CIDADES.asgard).icone+" "+(cidadeEm(player.x,player.y)||CIDADES.asgard).nome+" — área segura, recuperando vida.");}
 
   // veneno: dano por segundo por alguns segundos
@@ -13849,7 +14696,7 @@ function atualizar(dt){
   }
   // aldeões passeando (só na superfície e perto do jogador:
   // longe da tela eles dormem e retomam quando você volta)
-  if(mapaAtual==="superficie")for(var vIdx=0;vIdx<villagers.length;vIdx++){
+  for(var vIdx=0;vIdx<villagers.length;vIdx++){
     var v=villagers[vIdx];
     if(Math.abs(v.x-player.x)>1700||Math.abs(v.y-player.y)>1700)continue;
     v.wt-=dt;
@@ -13930,7 +14777,8 @@ function atualizar(dt){
     m.walkT+=dtM*(def.rapido?13:8);
     var veJogador=mapaAtual==="superficie"||d<190||
       linhaDeVisao(m.x,m.y-14,player.x,player.y-12);
-    if(d<def.aggro&&jogadorNaZona&&veJogador&&!jogadorSeguro&&(!jogadorNaRota||m===alvo)&&(m.aggro||m===alvo||qtdAggro<6)){
+    if(monstroDeZonaBloqueada(m))m.aggro=false;
+    else if(d<def.aggro&&jogadorNaZona&&veJogador&&!jogadorSeguro&&(!jogadorNaRota||m===alvo)&&(m.aggro||m===alvo||qtdAggro<6)){
       if(!m.aggro)qtdAggro++;
       m.aggro=true;
     }
@@ -14125,20 +14973,24 @@ function desenhar(){
   for(var pi=0;pi<props.length;pi++){var pr=props[pi];
     if(pr.x-cam.x<-90||pr.x-cam.x>VW+90||pr.y-cam.y<-120||pr.y-cam.y>VH+90)continue;
     empurrarEnt(pr.y+(pr.tipo==="fonte"?26:10),4,pr);}
-  if(mapaAtual==="superficie"){
+  {
     for(var vi=0;vi<villagers.length;vi++){var v=villagers[vi];
       if(v.x-cam.x<-90||v.x-cam.x>VW+90||v.y-cam.y<-110||v.y-cam.y>VH+90)continue;
       empurrarEnt(v.y,5,v);}
-    if(REFUGIO.x+REFUGIO.w>cam.x-120&&REFUGIO.x<cam.x+VW+120&&
+    if(mapaAtual==="superficie"&&
+       REFUGIO.x+REFUGIO.w>cam.x-120&&REFUGIO.x<cam.x+VW+120&&
        REFUGIO.y+REFUGIO.h>cam.y-160&&REFUGIO.y<cam.y+VH+120)
       empurrarEnt(REFUGIO.y+REFUGIO.h+4,6,null);
     for(var li=0;li<LOCAIS.length;li++){var L=LOCAIS[li];
+      if(L.mapa!==mapaAtual)continue;
       if(L.x+L.w<cam.x-120||L.x>cam.x+VW+120||L.y+L.h<cam.y-160||L.y>cam.y+VH+120)continue;
       empurrarEnt(L.y+40,7,L);}
     for(var mi=0;mi<MERCADORES.length;mi++){var mc=MERCADORES[mi];
+      if(mc.mapa!==mapaAtual)continue;
       if(mc.x-cam.x<-120||mc.x-cam.x>VW+120||mc.y-cam.y<-150||mc.y-cam.y>VH+110)continue;
       empurrarEnt(mc.y,9,mc);}
     for(var ti=0;ti<TREINOS.length;ti++){var tr=TREINOS[ti];
+      if(tr.mapa!==mapaAtual)continue;
       if(tr.x-cam.x<-120||tr.x-cam.x>VW+120||tr.y-cam.y<-150||tr.y-cam.y>VH+110)continue;
       empurrarEnt(tr.y+6,10,tr);}
   }
@@ -14176,8 +15028,17 @@ function desenhar(){
       case 3: desenharObstaculo(e.ref); break;
       case 4: desenharProp(e.ref); break;
       case 5: {var vv=e.ref,dd=Math.hypot(vv.tx-vv.x,vv.ty-vv.y);
-        desenharPessoa(vv.x,vv.y,vv.cor,vv.nome,SPRITE_ALDEAO[vv.nome],
-          Math.atan2(vv.ty-vv.y,vv.tx-vv.x),dd>8,Date.now()/95+vv.x*0.013);} break;
+        desenharPessoa(vv.x,vv.y,vv.cor,vv.nome+" · 📜 missões",SPRITE_ALDEAO[vv.nome],
+          Math.atan2(vv.ty-vv.y,vv.tx-vv.x),dd>8,Date.now()/95+vv.x*0.013);
+        var sinalMissao=typeof sinalMissaoCidade==="function"?sinalMissaoCidade(vv.cidade):"";
+        if(sinalMissao){
+          ctx.font="900 30px 'Nunito Sans',sans-serif";ctx.textAlign="center";
+          ctx.lineWidth=5;ctx.strokeStyle="rgba(0,0,0,.7)";
+          var sySinal=vv.y-cam.y-92+Math.sin(Date.now()/280)*4;
+          ctx.strokeText(sinalMissao,vv.x-cam.x,sySinal);
+          ctx.fillStyle=sinalMissao==="?"?"#8dff6a":"#ffd23e";
+          ctx.fillText(sinalMissao,vv.x-cam.x,sySinal);
+        }} break;
       case 6: desenharRefugio(); break;
       case 7: desenharLocal(e.ref); break;
       case 9: desenharMercador(e.ref); break;
@@ -14438,14 +15299,20 @@ function desenharChaoMapa(){
   }
   if(mapaAtual==="superficie"){
     AREAS.forEach(function(a){
-      rotuloMundo(a.icone+" "+a.nome,a.niveis,a.cx,a.y[0]+5*48);
+      if(CIDADES[a.id]&&CIDADES[a.id].mapa!=="superficie")return;
+      var travada=typeof zonaLiberada==="function"&&!zonaLiberada(a.id)&&a.id!=="arena";
+      rotuloMundo(a.icone+" "+a.nome+(travada?" 🔒":""),a.niveis,a.cx,a.y[0]+5*48);
     });
-    CIDADES_LISTA.forEach(function(c){
-      rotuloMundo(c.icone+" "+c.nome.toUpperCase(),
+  }
+  CIDADES_LISTA.forEach(function(c){
+    if(c.mapa!==mapaAtual)return;
+    var travadaC=typeof cidadeLiberada==="function"&&!cidadeLiberada(c.id);
+    rotuloMundo(c.icone+" "+c.nome.toUpperCase()+(travadaC?" 🔒":""),
+      travadaC?"missão na cidade anterior libera":
         "área segura"+(c.nivelRec>1?" · Lv."+c.nivelRec+"+":" · nascimento"),
-        c.x,c.y1-46,"#c8ffb0");
-    });
-  }else{
+      c.x,c.y1-46,travadaC?"#ffb0a3":"#c8ffb0");
+  });
+  if(mapaAtual!=="superficie"){
     var s=SUBSOLOS[mapaAtual];
     if(s)rotuloMundo(s.icone+" "+s.nome.toUpperCase()+" · "+s.tema,
       "passagem + caça espelhada "+s.niveis,500*48,60*48,"#d9c8ff");
@@ -14729,6 +15596,19 @@ function desenharObstaculo(o){
     if(h>0.72){R(sx-18*u,sy-44*u,6,6,"#e0452e");R(sx+16*u,sy-52*u,6,6,"#e0452e");R(sx+2,sy-34*u,6,6,"#ffd23e");}
   }
 }
+function textoPlacaProp(pr){
+  if(pr.zonaId&&typeof zonaLiberada==="function"&&!zonaLiberada(pr.zonaId)){
+    var m=missaoQueLibera("zona",pr.zonaId);
+    return {texto:"🔒 "+pr.texto,
+      sub:(pr.sub?pr.sub+" · ":"")+"missão: "+(m?m.titulo:"liberação")};
+  }
+  if(pr.cidade&&typeof cidadeLiberada==="function"&&!cidadeLiberada(pr.cidade)){
+    var mc=missaoQueLibera("cidade",pr.cidade);
+    return {texto:"🔒 "+pr.texto,
+      sub:(pr.sub?pr.sub+" · ":"")+"missão: "+(mc?mc.titulo:"liberação")};
+  }
+  return {texto:pr.texto,sub:pr.sub||""};
+}
 function desenharProp(pr){
   var sx=pr.x-cam.x,sy=pr.y-cam.y;
   if(pr.tipo==="barril"){
@@ -14811,20 +15691,22 @@ function desenharProp(pr){
   }else if(pr.tipo==="placaRota"||pr.tipo==="placaCidade"){
     sombra(pr.x,pr.y,14);
     R(sx-3,sy-28,7,32,"#5d3d20");
-    var textoPlaca=pr.texto||"CIDADE →";
+    var placaTxt=textoPlacaProp(pr);
+    var textoPlaca=placaTxt.texto||"CIDADE →";
+    var subPlaca=placaTxt.sub;
     ctx.font="18px VT323,monospace";ctx.textAlign="center";
-    var largPlaca=Math.min(190,Math.max(84,
+    var largPlaca=Math.min(230,Math.max(84,
       Math.max(ctx.measureText(textoPlaca).width,
-        pr.sub?ctx.measureText(pr.sub).width:0)+18));
-    var altPlaca=pr.sub?40:26;
+        subPlaca?ctx.measureText(subPlaca).width:0)+18));
+    var altPlaca=subPlaca?40:26;
     R(sx-largPlaca/2,sy-28-altPlaca,largPlaca,altPlaca,
       pr.aviso?"#7c3a1a":"#2e5d2a");
     R(sx-largPlaca/2,sy-28-altPlaca,largPlaca,4,"rgba(255,255,255,.25)");
     ctx.fillStyle="#eaffd8";
     ctx.fillText(textoPlaca,sx,sy-28-altPlaca+18);
-    if(pr.sub){
+    if(subPlaca){
       ctx.font="15px VT323,monospace";ctx.fillStyle="#ffd977";
-      ctx.fillText(pr.sub,sx,sy-28-altPlaca+34);
+      ctx.fillText(subPlaca,sx,sy-28-altPlaca+34);
     }
   }else if(pr.tipo==="bau"){
     sombra(pr.x,pr.y,24);
@@ -15496,7 +16378,7 @@ function desenharLocal(L){
   if(sx<-900||sy<-700||sx>VW+900||sy>VH+700)return;
   /* Praia/Refúgio: barraca/prédio atrás do NPC (não é só ícone
      flutuando); nas outras cidades o mapa já desenha o prédio */
-  if((L.cidade==="praia"||L.cidade==="refugio")&&L.id!=="respawn"){
+  if((L.cidade==="praia"||L.mapa!=="superficie")&&L.id!=="respawn"){
     var predioLocal=L.id==="banco"?"pred_banco":L.id==="pocoes"?"pred_suprimentos":
       L.id==="equipamentos"?"pred_equip":"pred_barraca";
     desenharCenario(predioLocal,sx+L.w/2,sy+L.h-6,196);
@@ -15532,7 +16414,7 @@ function desenharRefugio(){
   if(player&&player.nivel<=5&&
      Math.hypot(player.x-NASCIMENTO.x,player.y-NASCIMENTO.y)<760){
     var dicas=["👆 toque no chão p/ andar","⚔️ toque num monstro p/ atacar",
-               "🪧 caminho: Refúgio → Midgard ↑"];
+               "📜 missões com a Lia liberam o caminho"];
     var largD=300, dx=sx+RF.w/2-largD/2, dy=sy+RF.h/2+10*48;
     R(dx,dy,largD,72,"rgba(58,42,22,.92)");
     R(dx,dy,largD,5,"#8a6a42");
@@ -16693,14 +17575,29 @@ function desenharMinimapa(c2,mw,mh,comRotulos,mapaView,camada,inteiro){
       drops.forEach(function(d){mmx.fillStyle="#ffd23e";mmx.fillRect(X(d.x)-2.5,Y(d.y)-2.5,5,5);});
     }
     marcadorJogador();
+    if(player&&typeof cidadeLiberada==="function"){
+      cidadesOrdenadas().forEach(function(c){
+        if(c.mapa!==mapaView)return;
+        var px=X(c.praca.x), py=Y(c.praca.y);
+        if(px<-30||py<-30||px>mw+30||py>mh+30)return;
+        var sinal=!cidadeLiberada(c.id)?"🔒":sinalMissaoCidade(c.id);
+        if(!sinal)return;
+        mmx.font="900 "+(comRotulos?26:18)+"px sans-serif";
+        mmx.textAlign="center";mmx.lineWidth=4;mmx.strokeStyle="rgba(0,0,0,.75)";
+        mmx.strokeText(sinal,px,py-(comRotulos?16:10));
+        mmx.fillStyle=sinal==="?"?"#8dff6a":"#ffd23e";
+        mmx.fillText(sinal,px,py-(comRotulos?16:10));
+      });
+    }
     return;
   }
   /* base: o desenho real do mapa (prévia 500x500 das categorias) */
   mmx.fillStyle=mapaView==="superficie"?"#26304d":"#2a2438";mmx.fillRect(0,0,mw,mh);
   mmx.imageSmoothingEnabled=false;
   mmx.drawImage(miniDoMapa(mapaView),X(0),Y(0),MAPAS[mapaView].w*sx,MAPAS[mapaView].h*sy);
-  if(mapaView==="superficie"){
+  {
     cidadesOrdenadas().forEach(function(c){
+      if(c.mapa!==mapaView)return;
       mmx.fillStyle="rgba(226,196,126,.20)";
       mmx.fillRect(X(c.x1),Y(c.y1),(c.x2-c.x1)*sx,(c.y2-c.y1)*sy);
       mmx.strokeStyle="#eaffd8";mmx.lineWidth=2.5;
@@ -16709,6 +17606,7 @@ function desenharMinimapa(c2,mw,mh,comRotulos,mapaView,camada,inteiro){
     var coresLocal={banco:"#c9a24a",equipamentos:"#5aa2ff",pocoes:"#e0507a",
       respawn:"#7a8a6a",ferreiro:"#c96a3d",specialist:"#c792ff"};
     LOCAIS.forEach(function(L){
+      if(L.mapa!==mapaView)return;
       mmx.fillStyle=coresLocal[L.id]||"#e8e4d4";
       mmx.fillRect(X(L.x),Y(L.y),Math.max(3,L.w*sx),Math.max(3,L.h*sy));
       if(comRotulos&&zoom>1.15){
@@ -16720,6 +17618,7 @@ function desenharMinimapa(c2,mw,mh,comRotulos,mapaView,camada,inteiro){
       }
     });
     MERCADORES.forEach(function(m){
+      if(m.mapa!==mapaView)return;
       mmx.fillStyle=m.id==="banco"?"#ffd23e":m.id==="pocoes"?"#ff9ec0":
         m.id==="specialist"?"#c792ff":m.id==="ferreiro"?"#ff9e5e":"#5aa2ff";
       mmx.fillRect(X(m.x)-4,Y(m.y)-4,8,8);
@@ -16777,18 +17676,27 @@ function desenharMinimapa(c2,mw,mh,comRotulos,mapaView,camada,inteiro){
       mmx.fillStyle="#ffd977";mmx.fillText(sub,px,sy2);
     }
   }
+  cidadesOrdenadas().forEach(function(c){
+    if(c.mapa!==mapaView)return;
+    var travada=typeof cidadeLiberada==="function"&&!cidadeLiberada(c.id);
+    rotuloArea(c.icone+" "+c.nome+(travada?" 🔒":""),
+      travada?"missão na cidade anterior":"área segura · Lv."+c.nivelRec+"+",
+      c.x,c.y1-4*48,travada?"#ffb0a3":"#c8ffb0",3);
+  });
   if(mapaView==="superficie"){
-    cidadesOrdenadas().forEach(function(c){
-      rotuloArea(c.icone+" "+c.nome,"área segura · Lv."+c.nivelRec+"+",c.x,c.y1-4*48,"#c8ffb0",3);
-    });
     AREAS.forEach(function(a){
       if(CIDADES[a.id])return;
-      rotuloArea(a.icone+" "+a.nome,zoom<1.05?null:a.niveis,a.cx,a.y[0]+6*48,null,1);
+      var travadaZ=typeof zonaLiberada==="function"&&!zonaLiberada(a.id)&&a.id!=="arena";
+      rotuloArea(a.icone+" "+a.nome+(travadaZ?" 🔒":""),
+        zoom<1.05?null:a.niveis+(travadaZ?" · missão libera":""),
+        a.cx,a.y[0]+6*48,travadaZ?"#ffb0a3":null,1);
     });
   }else{
     var s=SUBSOLOS[mapaView];
     if(s)rotuloArea(s.icone+" "+s.nome+" · "+s.tema,
-      "passagem + caça espelhada "+s.niveis,500*48,70*48,"#d9c8ff");
+      (typeof zonaLiberada==="function"&&!zonaLiberada(mapaView)
+        ?"🔒 caça bloqueada · missão libera":"passagem + caça espelhada "+s.niveis),
+      500*48,70*48,"#d9c8ff");
     (PORTAIS[mapaView]||[]).forEach(function(pt){
       rotuloArea(pt.nome,pt.rotulo,pt.x,pt.y-7*48,
         pt.tipo==="escadaSobe"?"#ffe9b0":"#d9c8ff");
@@ -16802,25 +17710,45 @@ function desenharMinimapa(c2,mw,mh,comRotulos,mapaView,camada,inteiro){
   mmx.fillStyle="#fff7e0";
   mmx.fillText(rodape,mw/2,mh-14);
 }
-/* rota guiada Praia -> Refúgio -> Midgard: chip pequeno no HUD,
-   some depois que Midgard é descoberta */
+/* rota guiada: chip pequeno no HUD para a próxima cidade já
+   liberada pela missão e ainda não visitada (a rota usa as
+   escadas sozinho); cidade bloqueada nunca é destino da rota */
 function proximaCidadeRota(){
-  if(!player||mapaAtual!=="superficie")return null;
+  if(!player)return null;
   var visitadas=player.cidadesVisitadas||[];
-  if(visitadas.indexOf("midgard")>=0)return null;
-  if(visitadas.indexOf("refugio")<0)return CIDADES.refugio;
-  return CIDADES.midgard;
+  var ordenadas=cidadesOrdenadas();
+  for(var i=0;i<ordenadas.length;i++){
+    var c=ordenadas[i];
+    if(c.id==="praia")continue;
+    if(cidadeLiberada(c.id)&&visitadas.indexOf(c.id)<0)return c;
+  }
+  return null;
 }
 function atualizarRotaChip(){
   var chip=elHud("rotaChip"); if(!chip)return;
   var alvoCidade=running?proximaCidadeRota():null;
   if(!alvoCidade){setClasseHud(chip,"hidden",true);return;}
-  var dist=Math.max(1,Math.round(Math.hypot(
-    alvoCidade.praca.x-player.x,alvoCidade.praca.y-player.y)/48));
-  var txt="🧭 Rota: "+alvoCidade.nome+" · "+formatarNumero(dist)+
-    " blocos — toque p/ andar até lá";
+  var mesmoAndar=alvoCidade.mapa===mapaAtual;
+  var dist=mesmoAndar?Math.max(1,Math.round(Math.hypot(
+    alvoCidade.praca.x-player.x,alvoCidade.praca.y-player.y)/48)):0;
+  var txt="🧭 Rota: "+alvoCidade.icone+" "+alvoCidade.nome+
+    " ("+MAPAS[alvoCidade.mapa].nome+")"+
+    (mesmoAndar?" · "+formatarNumero(dist)+" blocos":" · pelas escadas")+
+    " — toque p/ andar até lá";
   setClasseHud(chip,"hidden",false);
   setTextoHud("rotaChip",txt);
+}
+/* chip da missão ativa: objetivo + progresso, toque abre o painel */
+function atualizarMissaoChip(){
+  var chip=elHud("missaoChip"); if(!chip)return;
+  var ativa=running?MISSOES.filter(function(m){return missaoAtiva(m);})[0]:null;
+  if(!ativa){setClasseHud(chip,"hidden",true);return;}
+  var cidade=CIDADES[ativa.pegaEm];
+  var txt=missaoPronta(ativa)
+    ?"❓ "+ativa.titulo+" pronta — entregue a "+cidade.aldeao+" em "+cidade.nome
+    :"📜 "+ativa.titulo+": "+textoProgressoMissao(ativa);
+  setClasseHud(chip,"hidden",false);
+  setTextoHud("missaoChip",txt);
 }
 /* ---------- HUD ---------- */
 function $(id){return document.getElementById(id);}
@@ -16883,6 +17811,13 @@ function atualizarHUD(forcar){
   setClasseHud(btnInter,"hidden",!merc||mostrarTreino);
   if(merc)setTextoHud("btnInteract",merc.id==="banco"?"🏦 Falar com o banqueiro":
     merc.ico+" Falar com "+merc.nome.replace("Mercador de ","o mercador de "));
+  var aldeao=running&&!paused&&player.hp>0?aldeaoPerto():null;
+  var btnMissaoNpc=elHud("btnMissaoNpc");
+  setClasseHud(btnMissaoNpc,"hidden",!aldeao||!!merc||mostrarTreino);
+  if(aldeao){
+    var sinalNpc=sinalMissaoCidade(aldeao.cidade);
+    setTextoHud("btnMissaoNpc","📜 Missões de "+aldeao.nome+(sinalNpc?" "+sinalNpc:""));
+  }
   // Status da Configuração (atualiza ao vivo enquanto treina/caça)
   if(!$("skills").classList.contains("hidden")&&cfgAba==="status")atualizarStatus();
   setTextoHud("coinText",formatarNumero(player.moedas));
@@ -16917,6 +17852,8 @@ function atualizarHUD(forcar){
     (player.bancoMoedas>0?" · 🏦 "+formatarNumero(player.bancoMoedas)+" no banco":"")+
     " · 💀 "+formatarNumero(player.kills)+" monstros");
   atualizarRotaChip();
+  atualizarMissaoChip();
+  if(running)verificarMissoesVisita();
   var velPartes=[];
   if(bonusVelocidadeNivel(player.nivel)>0)velPartes.push("+"+formatarNumero(bonusVelocidadeNivel(player.nivel))+" nv");
   if(bonusVelocidadeEquip()>0)velPartes.push("+"+bonusVelocidadeEquip()+" equip");
@@ -16928,12 +17865,14 @@ function atualizarHUD(forcar){
   var area=areaEm(player.x,player.y);
   var zona=area.icone+" "+area.nome+" · "+area.niveis+
     (mapaAtual==="superficie"?" · Superfície":"");
-  if(running&&mapaAtual==="superficie"){
+  if(running){
     var cidDescoberta=CIDADES[area.id];
-    if(cidDescoberta&&(player.cidadesVisitadas||[]).indexOf(cidDescoberta.id)<0){
+    if(cidDescoberta&&cidadeLiberada(cidDescoberta.id)&&
+       (player.cidadesVisitadas||[]).indexOf(cidDescoberta.id)<0){
       player.cidadesVisitadas.push(cidDescoberta.id);
       toast(cidDescoberta.icone+" "+cidDescoberta.nome+" descoberta! Viagem rápida desbloqueada no botão Loja.");
-      logMsg(cidDescoberta.icone+" "+cidDescoberta.nome+" (Lv."+cidDescoberta.nivelRec+"+) descoberta — viagem rápida liberada em Loja → Viajar.","verde");
+      logMsg(cidDescoberta.icone+" "+cidDescoberta.nome+" ("+MAPAS[cidDescoberta.mapa].nome+
+        " · Lv."+cidDescoberta.nivelRec+"+) descoberta — viagem rápida liberada em Loja → Viajar.","verde");
       salvar();
     }
   }
@@ -16942,12 +17881,14 @@ function atualizarHUD(forcar){
     zonaAtual=zona;setTextoHud("zone",zona);
     if(running&&!primeira){
       var cidVisitada=CIDADES[area.id];
-      if(area.id==="asgard")logMsg("🏰 Asgard — cidade do outro lado do subsolo, área segura. Banco, equipamentos, poções, Specialist e treino; a escada volta para o Subsolo -1 leste.","azul");
-      else if(cidVisitada)logMsg(cidVisitada.icone+" "+cidVisitada.nome+" — cidade Lv."+cidVisitada.nivelRec+"+, área segura. Banco/cofre, suprimentos, equipamentos e treino; monstros da faixa caçam ao redor, sem entrar na cidade.","verde");
-      else if(area.id==="midgard")logMsg("🏘️ Midgard — cidade dos novatos, área segura. Templo, banco/cofre, suprimentos, equipamentos, ferreiro e bonecos de treino.","verde");
-      else if(area.id==="respawn"||area.id==="respawnMidgard")logMsg("🪦 "+area.nome+": cidade natal atual é "+cidadeNatalInfo().nome+" — é lá que você renasce ao morrer.","azul");
-      else if(area.id==="refugio")logMsg("🏖️ Praia dos Novatos — área segura: nenhum monstro entra aqui e vida/mana regeneram mais rápido. A rota segura leva pelo Refúgio Inicial até Midgard.","verde");
-      else if(area.id==="estrada")logMsg("🪧 Estrada Segura — monstro nenhum entra aqui. Siga as placas até a cidade; saia da estrada para caçar.","verde");
+      if(cidVisitada&&!cidadeLiberada(cidVisitada.id))
+        avisarCidadeBloqueada(cidVisitada);
+      else if(cidVisitada)logMsg(cidVisitada.icone+" "+cidVisitada.nome+" ("+MAPAS[cidVisitada.mapa].nome+
+        ") — cidade Lv."+cidVisitada.nivelRec+"+, área segura. Banco/cofre, suprimentos, equipamentos, treino e missões de "+
+        cidVisitada.aldeao+"; monstros da faixa caçam ao redor, sem entrar na cidade.","verde");
+      else if(ZONAS_CACA[area.id]&&!zonaLiberada(area.id))
+        avisarZonaBloqueada(area.id);
+      else if(area.id==="praia")logMsg("🏖️ Praia dos Novatos — área segura: nenhum monstro entra aqui e vida/mana regeneram mais rápido. Missões com a Lia liberam o Porto e, depois, o Refúgio no Subsolo -1.","verde");
       else logMsg("📍 "+area.nome+" — monstros "+area.niveis+".","azul");
     }
   }
@@ -17182,7 +18123,7 @@ function renderInvExtra(){
      ["mana","Poção de mana",player.pocoesMana,"Restaura "+Math.round(player.manaMax*0.55)+" de mana · tecla "+nomeTecla(teclas.pocaoMana)],
      ["grande","Poção maior de vida",player.pocoesGrandes||0,"Restaura "+Math.round(player.hpMax*0.8)+" de vida (80%) · Asgard"],
      ["pergMidgard","Pergaminho de Midgard",player.pergaminhosMidgard||0,"Teleporta p/ Midgard fora de combate e define a cidade natal"],
-     ["pergAsgard","Pergaminho de Asgard",player.pergaminhosAsgard||0,"Teleporta p/ Asgard fora de combate e define a cidade natal · exige Lv.150 e Asgard descoberta pelo subsolo"],
+     ["pergAsgard","Pergaminho de Asgard",player.pergaminhosAsgard||0,"Teleporta p/ Asgard fora de combate e define a cidade natal · exige missão da Fortaleza e Asgard descoberta pelo subsolo"],
      ["pergRetorno","Pergaminho de Retorno",player.pergaminhosRetorno||0,"Volta p/ uma cidade já visitada (botões abaixo) e define a cidade natal · Asgard só após a primeira chegada"]
     ].forEach(function(linha){
       var row=el("div","conjuntoRow");
@@ -17212,10 +18153,13 @@ function renderInvExtra(){
     var gradeRetorno=el("div","bankGrid");
     cidadesOrdenadas().forEach(function(c){
       var visitada=(player.cidadesVisitadas||[]).indexOf(c.id)>=0;
-      var b=el("button","devBtn",c.icone+" "+c.nome+(visitada?"":" 🔒"));
+      var liberada=cidadeLiberada(c.id);
+      var b=el("button","devBtn",(liberada?c.icone:"🔒")+" "+c.nome+
+        " ("+MAPAS[c.mapa].nome+")"+(visitada&&liberada?"":" 🔒"));
       b.type="button";
-      b.disabled=!visitada||(player.pergaminhosRetorno||0)<=0;
-      b.title=visitada?"Usar Pergaminho de Retorno para "+c.nome:
+      b.disabled=!visitada||!liberada||(player.pergaminhosRetorno||0)<=0;
+      b.title=!liberada?c.nome+" bloqueada — "+textoMissaoQueLibera("cidade",c.id):
+        visitada?"Usar Pergaminho de Retorno para "+c.nome:
         c.nome+" ainda não visitada";
       b.addEventListener("click",function(){
         usarPergaminho(c.id,true);
@@ -18412,6 +19356,17 @@ function renderDevJogador(body){
       atualizarHUD(); renderDev();
     },devDanoAlto));
   body.appendChild(grid);
+  body.appendChild(el("p","devSection","📜 Missões de liberação (só ADM)"));
+  var gridMissoes=el("div","devGrid");
+  gridMissoes.appendChild(devBotao("🔓 Liberar todas as cidades e zonas",
+    devLiberarTudoMissoes));
+  gridMissoes.appendChild(devBotao("📜 Resetar missões (só Praia liberada)",
+    devResetarMissoes));
+  body.appendChild(gridMissoes);
+  body.appendChild(el("p","shopHint",
+    "Para testar a progressão: resetar volta ao começo (só a Praia livre); "+
+    "liberar tudo abre Refúgio (-1), Midgard (-2), Fortaleza (-3), Asgard e "+
+    "todas as zonas de caça. Jogador comum só libera pelas missões dos aldeões."));
   body.appendChild(el("p","shopHint",
     "Arraste a barra até o valor ou toque no número e digite o valor exato — "+
     "soltar a barra ou confirmar o número aplica e salva na hora. "+
@@ -18664,7 +19619,7 @@ function renderDevItens(body){
 var DEV_DESTINOS=[];
 cidadesOrdenadas().forEach(function(c){
   DEV_DESTINOS.push({ nome:c.icone+" "+c.nome+(c.id==="praia"?" (nascimento)":""),
-    niveis:"área segura · Lv."+c.nivelRec+"+", mapa:"superficie",
+    niveis:MAPAS[c.mapa].nome+" · área segura · Lv."+c.nivelRec+"+", mapa:c.mapa,
     x:c.praca.x, y:c.praca.y });
 });
 AREAS.forEach(function(a){
@@ -18774,6 +19729,7 @@ window.addEventListener("keydown",function(e){
   if(running&&(acao||k===" "||k.indexOf("arrow")===0))e.preventDefault();
   if(k==="escape"&&running){
     if(devAberto())fecharDev();
+    else if(missoesAberto())fecharMissoes();
     else if(mapaAberto)fecharMapa();
     else if(lojaAberta)fecharLoja();
     else if(onlinePainelAberto())fecharOnline();
@@ -18850,9 +19806,21 @@ canvas.addEventListener("pointerdown",function(e){
     }
     return;
   }
+  // aldeão (NPC de missões): anda até ele e abre o painel ao chegar
+  for(i=0;i<villagers.length;i++){
+    var aldeaoToc=villagers[i];
+    if(distTela(aldeaoToc.x,aldeaoToc.y-30)<68+toqueExtra){
+      alvo=null;habilidadePendente=false;pararTreino();
+      if(Math.hypot(player.x-aldeaoToc.x,player.y-aldeaoToc.y)<240){
+        limparMovimento();abrirMissoes(aldeaoToc.cidade);}
+      else irPara(aldeaoToc.x,aldeaoToc.y+78,{tipo:"missoes",cidade:aldeaoToc.cidade},true);
+      return;
+    }
+  }
   // mercador: anda até ele e abre a loja ao chegar (perto, abre na hora)
-  for(i=0;mapaAtual==="superficie"&&i<MERCADORES.length;i++){
+  for(i=0;i<MERCADORES.length;i++){
     var merc=MERCADORES[i];
+    if(merc.mapa!==mapaAtual)continue;
     if(distTela(merc.x,merc.y-30)<68+toqueExtra){
       alvo=null;habilidadePendente=false;pararTreino();
       if(Math.hypot(player.x-merc.x,player.y-merc.y)<225){limparMovimento();abrirLoja(merc);}
@@ -18861,8 +19829,9 @@ canvas.addEventListener("pointerdown",function(e){
     }
   }
   // local da cidade (banco/equipamentos/poções): anda até o NPC dele
-  for(i=0;mapaAtual==="superficie"&&i<LOCAIS.length;i++){
+  for(i=0;i<LOCAIS.length;i++){
     var loc=LOCAIS[i];
+    if(loc.mapa!==mapaAtual)continue;
     if(wx>loc.x-14&&wx<loc.x+loc.w+14&&wy>loc.y-70&&wy<loc.y+loc.h+14){
       if(loc.id==="respawn"){
         alvo=null;habilidadePendente=false;pararTreino();
@@ -18873,8 +19842,7 @@ canvas.addEventListener("pointerdown",function(e){
       }
       if(loc.id==="templo"){
         alvo=null;habilidadePendente=false;pararTreino();
-        toast("⛪ Templo de Midgard — descanse: vida e mana regeneram rápido na cidade.");
-        irPara(MIDGARD.x,MIDGARD.y-300,null,true);
+        toast("⛪ Descanse na cidade: vida e mana regeneram rápido em área segura.");
         return;
       }
       var npcLocal=null;
@@ -18883,19 +19851,21 @@ canvas.addEventListener("pointerdown",function(e){
     }
   }
   // placa de rota/nível: mostra a orientação
-  for(i=0;mapaAtual==="superficie"&&i<props.length;i++){
+  for(i=0;i<props.length;i++){
     var placaToc=props[i];
     if(placaToc.tipo!=="placaRota")continue;
     if(distTela(placaToc.x,placaToc.y-40)<64+toqueExtra){
-      toast(placaToc.aviso||("🪧 "+placaToc.texto+
-        (placaToc.sub?" · "+placaToc.sub:"")),3.2);
+      var placaInfo=textoPlacaProp(placaToc);
+      toast(placaToc.aviso||("🪧 "+placaInfo.texto+
+        (placaInfo.sub?" · "+placaInfo.sub:"")),3.2);
       beep(640,0.08,"sine",0.04);
       return;
     }
   }
   // boneco de treino: anda até o tocado e treina a maestria dele
-  for(i=0;mapaAtual==="superficie"&&i<TREINOS.length;i++){
+  for(i=0;i<TREINOS.length;i++){
     var boneco=TREINOS[i];
+    if(boneco.mapa!==mapaAtual)continue;
     if(distTela(boneco.x,boneco.y-36)<68+toqueExtra){
       var infoBoneco=MAESTRIAS[maestriaDoBoneco(boneco)];
       alvo=null;habilidadePendente=false;
@@ -18909,13 +19879,13 @@ canvas.addEventListener("pointerdown",function(e){
     }
   }
   // baú da cidade: anda até ele e abre ao chegar
-  for(i=0;mapaAtual==="superficie"&&i<props.length;i++){
+  for(i=0;i<props.length;i++){
     var bau=props[i];
     if(bau.tipo!=="bau")continue;
     if(distTela(bau.x,bau.y-20)<76+toqueExtra){
       alvo=null;habilidadePendente=false;pararTreino();
       if(Math.hypot(player.x-bau.x,player.y-bau.y)<150){limparMovimento();abrirBauOasis(bau);}
-      else{var aproxBau=pontoAndavelPerto("superficie",bau.x,bau.y+96)||bau;
+      else{var aproxBau=pontoAndavelPerto(mapaAtual,bau.x,bau.y+96)||bau;
         irPara(aproxBau.x,aproxBau.y,{tipo:"bau",bau:bau},true);}
       return;
     }
@@ -18965,9 +19935,18 @@ $("btnMapa").addEventListener("click",function(){if(mapaAberto)fecharMapa();else
 $("rotaChip").addEventListener("click",function(){
   var alvoCidade=proximaCidadeRota(); if(!alvoCidade)return;
   alvo=null;habilidadePendente=false;pararTreino();
-  if(irPara(alvoCidade.praca.x,alvoCidade.praca.y,null,true))
-    toast("🧭 Rota guiada: andando para "+alvoCidade.nome+" pela estrada marcada.");
-  else toast("🚧 Não consegui traçar a rota — siga as placas e a estrada no chão.");
+  if(irParaDestinoMapa(alvoCidade.mapa,alvoCidade.praca.x,alvoCidade.praca.y))
+    toast("🧭 Rota guiada: andando para "+alvoCidade.nome+
+      " ("+MAPAS[alvoCidade.mapa].nome+") — pelas escadas se precisar.");
+});
+$("btnMissoes").addEventListener("click",function(){
+  if(missoesAberto())fecharMissoes();else abrirMissoes();
+});
+$("btnCloseMissoes").addEventListener("click",fecharMissoes);
+$("missaoChip").addEventListener("click",function(){abrirMissoes();});
+$("btnMissaoNpc").addEventListener("click",function(){
+  var aldeao=aldeaoPerto();
+  abrirMissoes(aldeao?aldeao.cidade:null);
 });
 $("miniMapWrap").addEventListener("click",function(){if(!mapaAberto)abrirMapa();});
 $("btnCloseMap").addEventListener("click",fecharMapa);
@@ -19034,7 +20013,7 @@ $("btnRespawn").addEventListener("click",function(){
   player.treinando=false; alvo=null; habilidadePendente=false; limparMovimento();
   player.venenoT=0;player.venenoDps=0; teleportando=null;
   var natal=cidadeNatalInfo();
-  if(mapaAtual!=="superficie")trocarMapa("superficie",natal.respawn.x,natal.respawn.y);
+  if(mapaAtual!==natal.mapa)trocarMapa(natal.mapa,natal.respawn.x,natal.respawn.y);
   else{player.x=natal.respawn.x;player.y=natal.respawn.y;}
   player.dir=natal.id==="asgard"?Math.PI:0;
   recalcularStats(true);
@@ -19079,14 +20058,14 @@ function comecar(){
   atualizarHUD(true);salvar();
   banner("⚔️ Reinos de Brisa","Mapa do esboço do Oliver — da Praia dos Novatos a Asgard, pelo subsolo!");
   if(mapaAtual==="superficie"&&dentroDoRefugio(player.x,player.y))
-    logMsg("🏖️ Bem-vindo, "+player.nome+" (Lv. "+player.nivel+")! Você está na Praia dos Novatos — aqui nenhum monstro entra. Caçe caranguejos, galinhas e ratos ao redor e siga as placas para o Refúgio Inicial e Midgard.","verde");
+    logMsg("🏖️ Bem-vindo, "+player.nome+" (Lv. "+player.nivel+")! Você está na Praia dos Novatos, a cidade livre — aqui nenhum monstro entra. Caçe ao redor e fale com a Lia (📜 missões): ela libera o Porto e, na cadeia, o Refúgio no Subsolo -1.","verde");
   else if(mapaAtual==="superficie")
-    logMsg("🏘️ Bem-vindo, "+player.nome+" (Lv. "+player.nivel+")! Midgard é a cidade principal e Asgard fica do outro lado do subsolo — desça até o -4, atravesse e suba. Cidade natal: "+cidadeNatalInfo().nome+".","verde");
+    logMsg("🏙️ Bem-vindo, "+player.nome+" (Lv. "+player.nivel+")! Cidades por andar: Praia (Superfície) → Refúgio (-1) → Midgard (-2) → Fortaleza (-3) → Asgard (leste, pelo -4), cada uma liberada pela missão do aldeão da anterior. Cidade natal: "+cidadeNatalInfo().nome+".","verde");
   else
     logMsg("🕳️ Você continua em "+MAPAS[mapaAtual].nome+" ("+areaEm(player.x,player.y).nome+"), "+player.nome+" (Lv. "+player.nivel+"). As escadas estão marcadas no mapa.","azul");
   logMsg("👆 Toque no chão para andar. Toque num monstro para atacar. O Lv. ao lado da barra de vida mostra a força dele.");
   if(offlineMsg){logMsg(offlineMsg,"verde");offlineMsg=null;}
-  setTimeout(function(){if(running)logMsg("🏘️ Midgard: banco, suprimentos, equipamentos, ferreiro e treino. 🏰 Asgard: banco, equipamentos, poções + Specialist. Cofre compartilhado; botão Loja lista os NPCs da cidade.","azul");},1800);
+  setTimeout(function(){if(running)logMsg("📜 Painel Missões no menu mostra ativa, disponíveis e o que está bloqueado. 🏘️ Midgard (-2) tem ferreiro; 🏰 Asgard tem Specialist. Cofre compartilhado; botão Loja lista os NPCs da cidade.","azul");},1800);
   setTimeout(function(){if(running&&!avisoTreinoMostrado)toast("🏋️ Quer treinar maestria? Tem 3 bonecos de treino em cada cidade — toque num boneco.");},5200);
 }
 function mostrarInicio(){
@@ -20439,7 +21418,7 @@ function catalogoItens(){
      onde:"Suprimentos das cidades e Specialist de Asgard"},
     {id:"pergAsgard",nome:"Pergaminho de Asgard",emoji:"📜",icone:iconeCatalogo(ICONE_LOJA.pergAsgard),
      tipo:"Consumível",categoria:"consumiveis",nivelReq:150,precoCompra:400,precoVenda:0,
-     desc:"Teleporta para Asgard fora de combate e define Asgard como cidade natal (exige Lv.150)",
+     desc:"Teleporta para Asgard fora de combate e define Asgard como cidade natal (exige missão da Fortaleza e descoberta pelo subsolo)",
      onde:"Suprimentos das cidades e Specialist de Asgard"}
   ];
   consumiveis.forEach(function(c){
@@ -20572,8 +21551,12 @@ function catalogoDoJogo(){
     itens:catalogoItens(),
     monstros:catalogoMonstros(),
     mapas:catalogoMapas(),
+    cidades:cidadesOrdenadas().map(function(c){
+      return {id:c.id,nome:c.nome,icone:c.icone,nivelRec:c.nivelRec,
+        mapa:c.mapa,x:c.tcx,y:c.tcy};
+    }),
     npcs:MERCADORES.map(function(m){
-      return {nome:m.nome,local:m.local,ico:m.ico,
+      return {nome:m.nome,local:m.local,ico:m.ico,mapa:m.mapa,
         cidade:CIDADES[m.cidade]?CIDADES[m.cidade].nome:m.cidade,
         x:Math.round(paraUnidade(m.x)),y:Math.round(paraUnidade(m.y))};
     })

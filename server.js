@@ -861,14 +861,106 @@ function saveValido(save) {
 // Não-ADM tentando mudar a classe tem só a classe revertida para a
 // anterior — o resto do progresso é salvo normalmente. O primeiro
 // save (escolha inicial de classe) é livre para qualquer conta.
+// Missões de liberação (espelho do cliente): id -> [pré-requisito,
+// cidade que entrega, tipo liberado, id liberado, nível mínimo do
+// objetivo quando há]. Cidade/zone só entra no save de não-ADM se a
+// missão correspondente estiver completa em cadeia válida ou se já
+// constava do save anterior (migração: cidades já visitadas).
+const MISSOES_LIB = {
+  q_zona_porto: [null, 'praia', 'zona', 'porto', 0],
+  q_zona_floresta: ['q_zona_porto', 'praia', 'zona', 'floresta', 0],
+  q_zona_labirinto: ['q_zona_floresta', 'praia', 'zona', 'labirinto', 0],
+  q_zona_campos: ['q_zona_labirinto', 'praia', 'zona', 'campos', 0],
+  q_zona_deserto: ['q_zona_campos', 'praia', 'zona', 'deserto', 0],
+  q_cidade_refugio: ['q_zona_deserto', 'praia', 'cidade', 'refugio', 25],
+  q_zona_andar1: [null, 'refugio', 'zona', 'andar1', 0],
+  q_zona_pantano: ['q_zona_deserto', 'refugio', 'zona', 'pantano', 0],
+  q_zona_outono: ['q_zona_pantano', 'refugio', 'zona', 'outono', 0],
+  q_zona_montanhas: ['q_zona_outono', 'refugio', 'zona', 'montanhas', 0],
+  q_cidade_midgard: ['q_zona_andar1', 'refugio', 'cidade', 'midgard', 90],
+  q_zona_andar2: [null, 'midgard', 'zona', 'andar2', 0],
+  q_zona_vulcao: ['q_zona_montanhas', 'midgard', 'zona', 'vulcao', 0],
+  q_zona_ruinas: ['q_zona_vulcao', 'midgard', 'zona', 'ruinas', 0],
+  q_cidade_fortaleza: ['q_zona_andar2', 'midgard', 'cidade', 'fortaleza', 240],
+  q_zona_andar3: [null, 'fortaleza', 'zona', 'andar3', 0],
+  q_zona_sombrias: ['q_zona_ruinas', 'fortaleza', 'zona', 'sombrias', 0],
+  q_zona_andar4: ['q_zona_andar3', 'fortaleza', 'zona', 'andar4', 0],
+  q_cidade_asgard: ['q_zona_andar4', 'fortaleza', 'cidade', 'asgard', 500],
+  q_zona_geladas: [null, 'asgard', 'zona', 'geladas', 0],
+  q_zona_demonio: ['q_zona_geladas', 'asgard', 'zona', 'demonio', 0],
+};
+const CIDADES_LIB = ['praia', 'refugio', 'midgard', 'fortaleza', 'asgard'];
+function sanitizarMissoesSave(conta, save) {
+  const ant = conta.save && typeof conta.save === 'object' ? conta.save : {};
+  const antM = ant.missoes && typeof ant.missoes === 'object' ? ant.missoes : {};
+  const lista = (v) => Array.isArray(v) ? v.map(String) : [];
+  const antCompletas = new Set(lista(antM.completas).filter((id) => MISSOES_LIB[id]));
+  const antCidades = new Set([...lista(antM.cidades), ...lista(ant.cidadesVisitadas)]
+    .filter((id) => CIDADES_LIB.includes(id)));
+  // Migração: primeiro save vindo de versão antiga (sem missoes) traz
+  // cidadesVisitadas; aceita as plausíveis para o nível do personagem.
+  if (!conta.save && !save.missoes) {
+    const nivelLegado = { refugio: 10, midgard: 25, fortaleza: 60, asgard: 150 };
+    lista(save.cidadesVisitadas).forEach((id) => {
+      if (CIDADES_LIB.includes(id) &&
+          (Number(save.nivel) || 1) >= (nivelLegado[id] || 0)) antCidades.add(id);
+    });
+  }
+  const antZonas = new Set(lista(antM.zonas));
+  const nivel = Math.max(Number(save.nivel) || 1, Number(ant.nivel) || 1);
+  const m = save.missoes && typeof save.missoes === 'object' ? save.missoes : {};
+  // Completas válidas: já estavam, ou pré-requisito válido, cidade que
+  // entrega liberada (praia, anterior ou missão de cidade válida) e
+  // nível mínimo do objetivo atingido. Itera até estabilizar a cadeia.
+  const completas = new Set(antCompletas);
+  const pedidas = lista(m.completas).filter((id) => MISSOES_LIB[id]);
+  let mudou = true;
+  while (mudou) {
+    mudou = false;
+    const cidadesOk = new Set(['praia', ...antCidades]);
+    completas.forEach((id) => {
+      const q = MISSOES_LIB[id];
+      if (q[2] === 'cidade') cidadesOk.add(q[3]);
+    });
+    for (const id of pedidas) {
+      if (completas.has(id)) continue;
+      const [pre, entrega, , , nivelMin] = MISSOES_LIB[id];
+      if (pre && !completas.has(pre)) continue;
+      if (!cidadesOk.has(entrega)) continue;
+      if (nivel < nivelMin) continue;
+      completas.add(id); mudou = true;
+    }
+  }
+  const cidades = new Set(['praia', ...antCidades]);
+  const zonas = new Set(['praia', ...antZonas]);
+  completas.forEach((id) => {
+    const q = MISSOES_LIB[id];
+    (q[2] === 'cidade' ? cidades : zonas).add(q[3]);
+  });
+  const ativas = {};
+  if (m.ativas && typeof m.ativas === 'object' && !Array.isArray(m.ativas)) {
+    for (const [id, prog] of Object.entries(m.ativas))
+      if (MISSOES_LIB[id] && !completas.has(id) && prog && typeof prog === 'object')
+        ativas[id] = prog;
+  }
+  save.missoes = { ativas, completas: [...completas],
+    cidades: [...cidades], zonas: [...zonas] };
+  save.cidadesVisitadas = lista(save.cidadesVisitadas)
+    .filter((id) => cidades.has(id));
+  if (!save.cidadesVisitadas.includes('praia')) save.cidadesVisitadas.unshift('praia');
+  if (save.cidadeNatal && !cidades.has(String(save.cidadeNatal)))
+    save.cidadeNatal = 'praia';
+}
 function sanitizarSaveConta(usuario, conta, saveNovo) {
   const save = { ...saveNovo };
   save.nome = conta.personagemNome;
   save.classe = classeId(save.classe);
   const anterior = conta.save && CLASSES[String(conta.save.classe || '').toLowerCase()]
     ? String(conta.save.classe).toLowerCase() : null;
-  if (anterior && save.classe !== anterior && !devAllowed(conta.personagemNome, usuario))
-    save.classe = anterior;
+  if (!devAllowed(conta.personagemNome, usuario)) {
+    if (anterior && save.classe !== anterior) save.classe = anterior;
+    sanitizarMissoesSave(conta, save);
+  }
   return save;
 }
 
