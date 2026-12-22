@@ -1,0 +1,21 @@
+# Reinos de Brisa — pronto para o Render (plano free, sem cartão/CNPJ)
+# No Render: New > Blueprint (ou Web Service) apontando para este
+# repositório/pasta. Defina ADMIN_TOKEN nas Environment Variables.
+services:
+  - type: web
+    name: reinos-de-brisa
+    env: node
+    plan: free
+    buildCommand: "true"
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: MAX_PLAYERS
+        value: "100"
+      # Opcional (captcha Cloudflare Turnstile, se um dia quiser):
+      # - key: TURNSTILE_SITE_KEY
+      #   sync: false
+      # - key: TURNSTILE_SECRET
+      #   sync: false

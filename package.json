@@ -1,0 +1,9 @@
+{
+  "name": "reinos-de-brisa-servidor",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Servidor do Reinos de Brisa: jogo, contas com captcha, painel e editor (mapa/monstros/itens/sprites). Node puro, zero dependências.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

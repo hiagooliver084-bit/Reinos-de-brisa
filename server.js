@@ -1,0 +1,1090 @@
+'use strict';
+/*
+ * Reinos de Brisa — servidor do online básico (para rodar no PC/celular do Oliver)
+ * O servidor entrega o jogo como site em / e /jogo (jogo.html ao lado deste
+ * arquivo): quem abre o link joga direto no navegador, sem baixar arquivo.
+ * Presença, movimento, chat global, painel de moderador em /painel (com token),
+ * Editor de Jogo em /editor (mesmo token: drops, preços, spawns e chefes
+ * publicados em dados-editados.json e entregues ao jogo sem trocar o HTML)
+ * e whitelist do Desenvolvedor. Inventário/equipamentos/moedas chegam no campo
+ * "admin" e ficam SÓ no painel — nunca são repassados aos outros jogadores.
+ * Node.js puro, ZERO dependências: HTTP + WebSocket (RFC 6455) da biblioteca padrão.
+ * Não publica nada sozinho: só escuta na porta escolhida, onde você ligar.
+ *
+ * Contas de jogadores (usuário+senha com scrypt, captcha próprio,
+ * personagem salvo no servidor), painel /painel e editor /editor
+ * (mapa, monstros, itens, sprites, drops, preços, spawns, chefes).
+ * Pronto para Render free: PORT do ambiente, bind 0.0.0.0,
+ * /healthz, render.yaml. ATENÇÃO: no Render free o disco é
+ * temporário — contas/edições podem se perder em redeploy/reinício;
+ * exporte o backup JSON no painel. Banco grátis é o próximo passo.
+ *
+ * Rodar: node server.js
+ * Variáveis opcionais: PORT (padrão 8787), ADMIN_TOKEN (senha do painel;
+ * sem ela, nasce um token novo a cada vez que liga, mostrado no terminal),
+ * MAX_PLAYERS (padrão 100).
+ */
+const http = require('node:http');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PORT = Number(process.env.PORT) || 8787;
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || crypto.randomBytes(18).toString('hex');
+const MAX_PLAYERS = Math.max(1, Number(process.env.MAX_PLAYERS) || 100);
+const TURNSTILE_SECRET = process.env.TURNSTILE_SECRET || '';
+const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY || '';
+const STARTED_AT = Date.now();
+
+const LIMITS = {
+  nameMax: 24,
+  areaMax: 60,
+  chatMax: 240,
+  announceMax: 300,
+  levelMin: 1,
+  levelMax: 999999,
+  hpMax: 999999999,
+  floorMin: -4,
+  floorMax: 0,
+  coordMin: -5000,
+  coordMax: 60000,
+  payloadMax: 256 * 1024, // maior mensagem WebSocket aceita (inventário do painel)
+  movePerSecond: 25, // cliente envia ~10/s; acima disso é descartado
+  chatMinIntervalMs: 700,
+  chatPerMinute: 20,
+  messagesPerSecond: 60,
+  pingTimeoutMs: 45000, // sem ping/mensagem por esse tempo = desconecta
+  updateThrottleMs: 100, // agrupa player_update (máx. 10/s por jogador)
+};
+
+const CLASSES = { guerreiro: 'Guerreiro', arqueiro: 'Arqueiro', mago: 'Mago' };
+function classeId(v) {
+  const k = String(v || '').toLowerCase();
+  return CLASSES[k] ? k : 'guerreiro';
+}
+// Whitelist do Desenvolvedor: gerenciável no painel, salva em whitelist.json
+const WL_FILE = path.join(__dirname, 'whitelist.json');
+let whitelist = ['Oliver'];
+try { const w = JSON.parse(fs.readFileSync(WL_FILE, 'utf8')); if (Array.isArray(w.names)) whitelist = w.names.map(String); } catch (_) {}
+const saveWhitelist = () => { try { fs.writeFileSync(WL_FILE, JSON.stringify({ names: whitelist }, null, 2)); } catch (_) {} };
+const devAllowed = (name) => whitelist.some((n) => n.toLowerCase() === String(name || '').toLowerCase());
+
+// Configuração do Editor de Jogo: publicada em /editor, guardada em
+// dados-editados.json e entregue ao jogo (GET /api/config + welcome +
+// broadcast ao publicar). Sem arquivo, valem os padrões do jogo.
+const CONFIG_FILE = path.join(__dirname, 'dados-editados.json');
+let configPublicada = null;
+try {
+  const c = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+  if (c && typeof c === 'object' && c.ajustes && typeof c.ajustes === 'object')
+    configPublicada = c;
+} catch (_) {}
+function validarConfig(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  const a = c.ajustes;
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
+  if (a.drops != null && (typeof a.drops !== 'object' || Array.isArray(a.drops))) return null;
+  if (a.precos != null && (typeof a.precos !== 'object' || Array.isArray(a.precos))) return null;
+  if (a.spawns != null && !Array.isArray(a.spawns)) return null;
+  if (a.chefes != null && !Array.isArray(a.chefes)) return null;
+  for (const k of ['monstros', 'itens', 'sprites'])
+    if (a[k] != null && (typeof a[k] !== 'object' || Array.isArray(a[k]))) return null;
+  if (a.itensNovos != null && !Array.isArray(a.itensNovos)) return null;
+  if (a.mapa != null && !Array.isArray(a.mapa)) return null;
+  // sprites: só PNG em data URL, com teto de tamanho (valida a assinatura)
+  const spritesLimpos = {};
+  for (const [chave, valor] of Object.entries(a.sprites || {}).slice(0, 200)) {
+    if (typeof valor !== 'string') continue;
+    const m = valor.match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+    if (!m || m[1].length > 700000) return null;
+    const buf = Buffer.from(m[1].slice(0, 64), 'base64');
+    if (buf.length < 8 || buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) return null;
+    spritesLimpos[sanitizeText(chave, 90)] = valor;
+  }
+  const mapaLimpo = (Array.isArray(a.mapa) ? a.mapa : []).slice(0, 60000).map((c) => {
+    if (!c || typeof c !== 'object') return null;
+    const mapa = ['superficie','andar1','andar2','andar3','andar4'].includes(c.mapa) ? c.mapa : null;
+    const x = Math.round(Number(c.x)), y = Math.round(Number(c.y));
+    if (!mapa || !(x >= 0 && x < 1000 && y >= 0 && y < 1000)) return null;
+    return { mapa, x, y,
+      terreno: Math.min(112, Math.max(0, Math.round(Number(c.terreno) || 0))),
+      detalhe: Math.min(112, Math.max(0, Math.round(Number(c.detalhe) || 0))),
+      colisao: Math.min(2, Math.max(0, Math.round(Number(c.colisao) || 0))) };
+  }).filter(Boolean);
+  const limpa = {
+    formato: 'editor-jogo-config', versao: 1,
+    projeto: sanitizeText(c.projeto || 'reinos-de-brisa', 60),
+    nomeProjeto: sanitizeText(c.nomeProjeto || 'Reinos de Brisa', 80),
+    atualizadoEm: new Date().toISOString(),
+    ajustes: {
+      drops: a.drops || {}, precos: a.precos || {},
+      spawns: Array.isArray(a.spawns) ? a.spawns.slice(0, 600) : null,
+      chefes: Array.isArray(a.chefes) ? a.chefes.slice(0, 200) : null,
+      monstros: a.monstros || {}, itens: a.itens || {},
+      itensNovos: Array.isArray(a.itensNovos) ? a.itensNovos.slice(0, 300) : [],
+      mapa: mapaLimpo, sprites: spritesLimpos,
+    },
+  };
+  if (JSON.stringify(limpa).length > 8000000) return null;
+  return limpa;
+}
+function salvarConfig() {
+  try {
+    if (configPublicada) {
+      const tmp = CONFIG_FILE + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(configPublicada, null, 2));
+      fs.renameSync(tmp, CONFIG_FILE);
+    } else if (fs.existsSync(CONFIG_FILE)) fs.unlinkSync(CONFIG_FILE);
+    return true;
+  } catch (_) { return false; }
+}
+
+/** @type {Map<string, object>} id -> conexão/jogador */
+const players = new Map();
+let nextId = 1;
+
+// ---------------------------------------------------------------- utilidades
+function sanitizeText(value, maxLen) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u0000-\u001F\u007F]/g, ' ') // caracteres de controle
+    .replace(/[<>]/g, '') // evita injeção de HTML nos painéis
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function clampNumber(value, min, max, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+// Inventário/equipamentos/moedas: guardados só para o painel do dono.
+function cleanAdmin(a) {
+  a = a && typeof a === 'object' ? a : {};
+  const arr = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
+  return {
+    coins: Math.max(0, Math.floor(clampNumber(a.coins, 0, 1e12, 0))),
+    mana: Math.round(clampNumber(a.mana, 0, LIMITS.hpMax, 0)),
+    maxMana: Math.max(1, Math.round(clampNumber(a.maxMana, 1, LIMITS.hpMax, 1))),
+    equipment: arr(a.equipment, 30).map((i) => sanitizeText(i, 90)).filter(Boolean),
+    inventory: arr(a.inventory, 300).map((i) =>
+      i && typeof i === 'object'
+        ? { name: sanitizeText(i.name, 90), qty: Math.max(1, Math.floor(clampNumber(i.qty, 1, 1e9, 1))) }
+        : { name: sanitizeText(i, 90), qty: 1 }).filter((i) => i.name),
+    // Monstros do andar do jogador (simulação local dele): só para o
+    // mapa ao vivo do painel, nunca repassados aos outros jogadores.
+    monstros: arr(a.monstros, 250).map((m) => (m && typeof m === 'object' ? {
+      tipo: sanitizeText(m.tipo, 40),
+      nivel: Math.round(clampNumber(m.nivel, 1, 999999, 1)),
+      x: Math.round(clampNumber(m.x, 0, 10000, 0)),
+      y: Math.round(clampNumber(m.y, 0, 10000, 0)),
+      hp: Math.round(clampNumber(m.hp, 0, LIMITS.hpMax, 0)),
+      maxHp: Math.max(1, Math.round(clampNumber(m.maxHp, 1, LIMITS.hpMax, 1))),
+      chefe: m.chefe === true,
+    } : null)).filter((m) => m && m.tipo),
+  };
+}
+function publicPlayer(p) {
+  return {
+    id: p.id,
+    name: p.name,
+    class: p.class,
+    level: p.level,
+    floor: p.floor,
+    area: p.area,
+    x: Math.round(p.x),
+    y: Math.round(p.y),
+    hp: Math.round(p.hp),
+    maxHp: Math.round(p.maxHp),
+    dir: p.dir,
+    moving: p.moving,
+    onlineSince: p.onlineSince,
+  };
+}
+
+function log(...args) {
+  console.log(new Date().toISOString(), ...args);
+}
+
+// ------------------------------------------------------------- WebSocket
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+
+function wsAcceptKey(key) {
+  return crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
+}
+
+function encodeFrame(opcode, payload) {
+  const data = Buffer.isBuffer(payload) ? payload : Buffer.from(String(payload), 'utf8');
+  const len = data.length;
+  let header;
+  if (len < 126) {
+    header = Buffer.alloc(2);
+    header[1] = len;
+  } else if (len < 65536) {
+    header = Buffer.alloc(4);
+    header[1] = 126;
+    header.writeUInt16BE(len, 2);
+  } else {
+    header = Buffer.alloc(10);
+    header[1] = 127;
+    header.writeBigUInt64BE(BigInt(len), 2);
+  }
+  header[0] = 0x80 | opcode; // FIN + opcode
+  return Buffer.concat([header, data]);
+}
+
+function sendRaw(conn, opcode, payload) {
+  if (conn.closed) return;
+  try {
+    conn.socket.write(encodeFrame(opcode, payload));
+  } catch {
+    closeConnection(conn);
+  }
+}
+
+function sendJson(conn, obj) {
+  sendRaw(conn, 0x1, JSON.stringify(obj));
+}
+
+function broadcast(obj, exceptId) {
+  const frame = encodeFrame(0x1, JSON.stringify(obj));
+  for (const p of players.values()) {
+    if (p.id === exceptId || p.closed) continue;
+    try {
+      p.socket.write(frame);
+    } catch {
+      closeConnection(p);
+    }
+  }
+}
+
+function closeConnection(conn, code = 1000, reason = '') {
+  if (conn.closed) return;
+  conn.closed = true;
+  if (conn.updateTimer) clearTimeout(conn.updateTimer);
+  try {
+    const payload = Buffer.alloc(2 + Buffer.byteLength(reason));
+    payload.writeUInt16BE(code, 0);
+    payload.write(reason, 2, 'utf8');
+    conn.socket.write(encodeFrame(0x8, payload));
+  } catch { /* socket já morto */ }
+  try { conn.socket.end(); } catch { /* idem */ }
+  if (conn.joined && players.get(conn.id) === conn) {
+    players.delete(conn.id);
+    log(`saiu: ${conn.name} (${players.size} online)`);
+    broadcast({ type: 'player_leave', id: conn.id });
+  }
+}
+
+// Parser incremental de frames (cliente sempre mascara, RFC 6455 §5.3)
+function handleSocketData(conn, chunk) {
+  conn.buffer = conn.buffer.length ? Buffer.concat([conn.buffer, chunk]) : chunk;
+  for (;;) {
+    const buf = conn.buffer;
+    if (buf.length < 2) return;
+    const fin = (buf[0] & 0x80) !== 0;
+    const opcode = buf[0] & 0x0f;
+    const masked = (buf[1] & 0x80) !== 0;
+    let len = buf[1] & 0x7f;
+    let offset = 2;
+    if (len === 126) {
+      if (buf.length < offset + 2) return;
+      len = buf.readUInt16BE(offset);
+      offset += 2;
+    } else if (len === 127) {
+      if (buf.length < offset + 8) return;
+      const big = buf.readBigUInt64BE(offset);
+      offset += 8;
+      if (big > BigInt(LIMITS.payloadMax)) return closeConnection(conn, 1009, 'mensagem grande demais');
+      len = Number(big);
+    }
+    if (len > LIMITS.payloadMax) return closeConnection(conn, 1009, 'mensagem grande demais');
+    let mask = null;
+    if (masked) {
+      if (buf.length < offset + 4) return;
+      mask = buf.subarray(offset, offset + 4);
+      offset += 4;
+    }
+    if (buf.length < offset + len) return; // frame incompleto, espera mais
+    let payload = buf.subarray(offset, offset + len);
+    conn.buffer = buf.subarray(offset + len);
+    if (mask) {
+      payload = Buffer.from(payload);
+      for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
+    }
+
+    if (opcode === 0x8) return closeConnection(conn); // close
+    if (opcode === 0x9) { sendRaw(conn, 0xa, payload); continue; } // ping -> pong
+    if (opcode === 0xa) { conn.lastSeen = Date.now(); continue; } // pong
+    if (opcode === 0x1 || opcode === 0x0) {
+      // texto (com suporte a fragmentação)
+      conn.fragments.push(payload);
+      if (!fin) continue;
+      const full = Buffer.concat(conn.fragments);
+      conn.fragments = [];
+      if (full.length > LIMITS.payloadMax) return closeConnection(conn, 1009, 'mensagem grande demais');
+      onTextMessage(conn, full.toString('utf8'));
+      if (conn.closed) return;
+      continue;
+    }
+    // opcode binário/desconhecido: ignora
+  }
+}
+
+// ------------------------------------------------------- regras do jogo
+function rateOk(conn, kind) {
+  const now = Date.now();
+  if (kind === 'move') {
+    conn.moveTimes = conn.moveTimes.filter((t) => now - t < 1000);
+    if (conn.moveTimes.length >= LIMITS.movePerSecond) return false;
+    conn.moveTimes.push(now);
+    return true;
+  }
+  if (kind === 'chat') {
+    if (now - conn.lastChatAt < LIMITS.chatMinIntervalMs) return false;
+    conn.chatTimes = conn.chatTimes.filter((t) => now - t < 60000);
+    if (conn.chatTimes.length >= LIMITS.chatPerMinute) return false;
+    conn.chatTimes.push(now);
+    conn.lastChatAt = now;
+    return true;
+  }
+  conn.msgTimes = conn.msgTimes.filter((t) => now - t < 1000);
+  if (conn.msgTimes.length >= LIMITS.messagesPerSecond) return false;
+  conn.msgTimes.push(now);
+  return true;
+}
+
+function scheduleUpdateBroadcast(conn) {
+  if (conn.updateTimer) return; // já tem um agendado; ele leva o estado mais novo
+  conn.updateTimer = setTimeout(() => {
+    conn.updateTimer = null;
+    if (!conn.closed && conn.joined) {
+      broadcast({ type: 'player_update', player: publicPlayer(conn) }, conn.id);
+    }
+  }, LIMITS.updateThrottleMs);
+}
+
+function onTextMessage(conn, text) {
+  conn.lastSeen = Date.now();
+  if (!rateOk(conn, 'msg')) return;
+  let msg;
+  try {
+    msg = JSON.parse(text);
+  } catch {
+    return; // JSON inválido: ignora
+  }
+  if (!msg || typeof msg.type !== 'string') return;
+
+  if (msg.type === 'ping') return; // lastSeen já atualizado
+
+  if (msg.type === 'join') {
+    if (conn.joined) return;
+    if (players.size >= MAX_PLAYERS) {
+      sendJson(conn, { type: 'announce', text: 'Servidor cheio no momento. Tente de novo em instantes.' });
+      return closeConnection(conn, 1013, 'servidor cheio');
+    }
+    let name = sanitizeText(msg.name, LIMITS.nameMax) || 'Jogador';
+    conn.usuario = null;
+    if (msg.token) {
+      const hash = crypto.createHash('sha256').update(String(msg.token)).digest('hex');
+      const sessao = dados.sessoes[hash];
+      const conta = sessao && sessao.expira >= Date.now() ? dados.contas[sessao.usuario] : null;
+      if (conta) { conn.usuario = sessao.usuario; name = conta.personagemNome; }
+    }
+    conn.name = name;
+    conn.class = classeId(msg.class);
+    conn.level = Math.round(clampNumber(msg.level, LIMITS.levelMin, LIMITS.levelMax, 1));
+    conn.floor = Math.round(clampNumber(msg.floor, LIMITS.floorMin, LIMITS.floorMax, 0));
+    conn.area = sanitizeText(msg.area, LIMITS.areaMax) || 'Reinos de Brisa';
+    conn.x = clampNumber(msg.x, LIMITS.coordMin, LIMITS.coordMax, 0);
+    conn.y = clampNumber(msg.y, LIMITS.coordMin, LIMITS.coordMax, 0);
+    conn.maxHp = clampNumber(msg.maxHp, 1, LIMITS.hpMax, 100);
+    conn.hp = clampNumber(msg.hp, 0, conn.maxHp, conn.maxHp);
+    conn.dir = clampNumber(msg.dir, -7, 7, 0);
+    conn.admin = cleanAdmin(msg.admin);
+    conn.moving = false;
+    conn.onlineSince = Date.now();
+    conn.joined = true;
+    players.set(conn.id, conn);
+    sendJson(conn, {
+      type: 'welcome',
+      id: conn.id,
+      devAllowed: devAllowed(conn.name),
+      config: configPublicada,
+      players: [...players.values()].map(publicPlayer),
+    });
+    broadcast({ type: 'player_join', player: publicPlayer(conn) }, conn.id);
+    log(`entrou: ${conn.name} (${CLASSES[conn.class]} Lv.${conn.level}) em ${conn.area} (${players.size} online)`);
+    return;
+  }
+
+  if (!conn.joined) return; // move/chat só depois do join
+
+  if (msg.type === 'move') {
+    // O estado é sempre atualizado (para a posição final nunca ficar velha);
+    // a retransmissão é agrupada por scheduleUpdateBroadcast (máx. 10/s),
+    // e o limite geral de mensagens/segundo segura floods.
+    conn.x = clampNumber(msg.x, LIMITS.coordMin, LIMITS.coordMax, conn.x);
+    conn.y = clampNumber(msg.y, LIMITS.coordMin, LIMITS.coordMax, conn.y);
+    conn.floor = Math.round(clampNumber(msg.floor, LIMITS.floorMin, LIMITS.floorMax, conn.floor));
+    const area = sanitizeText(msg.area, LIMITS.areaMax);
+    if (area) conn.area = area;
+    if (msg.dir !== undefined) conn.dir = clampNumber(msg.dir, -7, 7, conn.dir);
+    conn.moving = msg.moving === true;
+    if (msg.hp !== undefined) conn.hp = clampNumber(msg.hp, 0, conn.maxHp, conn.hp);
+    if (msg.maxHp !== undefined) {
+      conn.maxHp = clampNumber(msg.maxHp, 1, LIMITS.hpMax, conn.maxHp);
+      conn.hp = Math.min(conn.hp, conn.maxHp);
+    }
+    if (msg.level !== undefined) {
+      conn.level = Math.round(clampNumber(msg.level, LIMITS.levelMin, LIMITS.levelMax, conn.level));
+    }
+    scheduleUpdateBroadcast(conn);
+    return;
+  }
+
+  if (msg.type === 'save') { // personagem da conta, salvo no servidor
+    if (conn.usuario && dados.contas[conn.usuario] && saveValido(msg.save)) {
+      const agora = Date.now();
+      if (!conn.ultimoSaveEm || agora - conn.ultimoSaveEm > 3000) {
+        conn.ultimoSaveEm = agora;
+        dados.contas[conn.usuario].save = msg.save;
+        dados.contas[conn.usuario].atualizadoEm = agora;
+        salvarDados();
+      }
+    }
+    return;
+  }
+
+  if (msg.type === 'admin') { // inventário etc.: só painel, sem broadcast
+    conn.admin = cleanAdmin(msg.admin);
+    return;
+  }
+
+  if (msg.type === 'chat') {
+    const chatText = sanitizeText(msg.text, LIMITS.chatMax);
+    if (!chatText) return;
+    if (!rateOk(conn, 'chat')) {
+      sendJson(conn, { type: 'announce', text: 'Calma! Você está enviando mensagens rápido demais.' });
+      return;
+    }
+    broadcast({ type: 'chat', from: conn.name, text: chatText, at: Date.now() });
+  }
+}
+
+// Timeout: quem parar de mandar ping/mensagem é desconectado
+setInterval(() => {
+  const now = Date.now();
+  for (const conn of [...players.values()]) {
+    if (now - conn.lastSeen > LIMITS.pingTimeoutMs) {
+      log(`timeout: ${conn.name}`);
+      closeConnection(conn, 1001, 'timeout');
+    }
+  }
+}, 10000).unref();
+
+
+// ------------------------------------------------- contas de jogadores
+// Persistência em dados.json (contas, sessões, histórico). No Render
+// free o disco é temporário: backup JSON pelo painel é a rede de
+// segurança até ligar um banco grátis.
+const DADOS_FILE = path.join(__dirname, 'dados.json');
+let dados = { contas: {}, sessoes: {}, historico: [] };
+try {
+  const d = JSON.parse(fs.readFileSync(DADOS_FILE, 'utf8'));
+  if (d && typeof d === 'object') dados = { contas: d.contas || {}, sessoes: d.sessoes || {}, historico: Array.isArray(d.historico) ? d.historico : [] };
+} catch (_) {}
+let dadosTimer = null;
+function salvarDados() {
+  if (dadosTimer) return;
+  dadosTimer = setTimeout(() => {
+    dadosTimer = null;
+    try {
+      const tmp = DADOS_FILE + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(dados));
+      fs.renameSync(tmp, DADOS_FILE);
+    } catch (_) {}
+  }, 250);
+  if (dadosTimer.unref) dadosTimer.unref();
+}
+function registrarHistorico(acao, detalhe) {
+  dados.historico.unshift({ em: new Date().toISOString(), acao, detalhe: sanitizeText(String(detalhe || ''), 200) });
+  dados.historico = dados.historico.slice(0, 200);
+  salvarDados();
+}
+function hashSenha(senha, salt) {
+  return crypto.scryptSync(String(senha), salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex');
+}
+function senhaConfere(senha, conta) {
+  try {
+    const h = Buffer.from(hashSenha(senha, conta.salt), 'hex');
+    const g = Buffer.from(conta.hash, 'hex');
+    return h.length === g.length && crypto.timingSafeEqual(h, g);
+  } catch (_) { return false; }
+}
+const usuarioValido = (u) => /^[A-Za-z0-9_.-]{3,24}$/.test(String(u || ''));
+function nomePersonagemValido(n) {
+  const t = sanitizeText(String(n || ''), 24);
+  return t.length >= 2 && !/[<>{}]/.test(t) ? t : '';
+}
+function nomeEmUso(nome, excetoUsuario) {
+  const alvo = nome.toLowerCase();
+  return Object.entries(dados.contas).some(([u, c]) =>
+    u !== excetoUsuario && String(c.personagemNome || '').toLowerCase() === alvo);
+}
+// Captcha próprio: conta simples gerada pelo servidor, expira em
+// 5 min, uso único. Turnstile opcional via TURNSTILE_SECRET/SITE_KEY.
+const captchas = new Map();
+function novoCaptcha() {
+  const a = 2 + Math.floor(Math.random() * 8), b = 2 + Math.floor(Math.random() * 8);
+  const soma = Math.random() < 0.6;
+  const id = crypto.randomBytes(12).toString('hex');
+  captchas.set(id, { resposta: soma ? a + b : a * b, expira: Date.now() + 5 * 60000 });
+  if (captchas.size > 500) for (const [k, v] of captchas) if (v.expira < Date.now()) captchas.delete(k);
+  return { id, pergunta: soma ? `Quanto é ${a} + ${b}?` : `Quanto é ${a} × ${b}?` };
+}
+async function captchaOk(body, ip) {
+  if (TURNSTILE_SECRET && body && body.turnstileToken) {
+    try {
+      const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ secret: TURNSTILE_SECRET, response: String(body.turnstileToken), remoteip: ip || '' }),
+      });
+      const j = await r.json();
+      return !!(j && j.success);
+    } catch (_) { return false; }
+  }
+  const c = body && captchas.get(String(body.captchaId || ''));
+  if (!c) return false;
+  captchas.delete(String(body.captchaId)); // uso único, certo ou errado
+  return c.expira >= Date.now() && Number(body.captchaResposta) === c.resposta;
+}
+// Limite de tentativas por IP+usuário (login/cadastro)
+const tentativas = new Map();
+function tentativasDe(chave) {
+  const t = tentativas.get(chave);
+  if (!t || Date.now() - t.desde > 15 * 60000) return { falhas: 0, desde: Date.now() };
+  return t;
+}
+function registrarFalha(chave) {
+  const t = tentativasDe(chave); t.falhas++; tentativas.set(chave, t); return t.falhas;
+}
+function limparFalhas(chave) { tentativas.delete(chave); }
+function ipDe(req) {
+  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+}
+function novaSessao(usuario) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  dados.sessoes[hash] = { usuario, criadaEm: Date.now(), expira: Date.now() + 30 * 86400000 };
+  salvarDados();
+  return token;
+}
+function contaDaSessao(req) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token) return null;
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const sessao = dados.sessoes[hash];
+  if (!sessao || sessao.expira < Date.now()) return null;
+  const conta = dados.contas[sessao.usuario];
+  return conta ? { usuario: sessao.usuario, conta, hash } : null;
+}
+function contaPublica(usuario, conta) {
+  return { usuario, personagemNome: conta.personagemNome, criadoEm: conta.criadoEm,
+    ultimoLogin: conta.ultimoLogin || null, temSave: !!conta.save,
+    nivel: conta.save && conta.save.nivel || null, classe: conta.save && conta.save.classe || null };
+}
+function saveValido(save) {
+  return save && typeof save === 'object' && !Array.isArray(save) &&
+    typeof save.classe === 'string' && JSON.stringify(save).length <= 900000;
+}
+
+// ------------------------------------------------------------------- HTTP
+function cors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Token');
+}
+
+function sendHttpJson(res, status, obj) {
+  cors(res);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(obj));
+}
+
+function isAdmin(req, url) {
+  const provided =
+    url.searchParams.get('token') ||
+    req.headers['x-admin-token'] ||
+    (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!provided) return false;
+  const a = Buffer.from(String(provided));
+  const b = Buffer.from(ADMIN_TOKEN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function readBody(req, max = 16384) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > max) req.destroy();
+    });
+    req.on('end', () => resolve(data));
+    req.on('error', () => resolve(''));
+  });
+}
+
+// O próprio servidor entrega o jogo: jogo.html ao lado do server.js é servido
+// em / e /jogo — jogador abre o link e joga, sem baixar arquivo. A marca
+// __REINOS_SERVIDOR__ faz o jogo já vir com este endereço no painel Online.
+// Trocar o jogo.html por uma versão nova atualiza todo mundo no próximo F5.
+const GAME_FILE = path.join(__dirname, 'jogo.html');
+let gameCache = { mtime: 0, html: null };
+function gameHtml() {
+  try {
+    const st = fs.statSync(GAME_FILE);
+    if (st.mtimeMs !== gameCache.mtime) {
+      let html = fs.readFileSync(GAME_FILE, 'utf8');
+      const marca = '<script>window.__REINOS_SERVIDOR__=true;</' + 'script>';
+      html = html.includes('</body>') ? html.replace('</body>', marca + '</body>') : html + marca;
+      gameCache = { mtime: st.mtimeMs, html };
+    }
+    return gameCache.html;
+  } catch (_) { return null; }
+}
+
+const EDITOR_FILE = path.join(__dirname, 'editor.html');
+let editorCache = { mtime: 0, html: null };
+function editorHtml() {
+  try {
+    const st = fs.statSync(EDITOR_FILE);
+    if (st.mtimeMs !== editorCache.mtime)
+      editorCache = { mtime: st.mtimeMs, html: fs.readFileSync(EDITOR_FILE, 'utf8') };
+    return editorCache.html;
+  } catch (_) { return null; }
+}
+function editorLoginHtml() {
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Editor de Jogo — token</title><style>' +
+    'body{margin:0;min-height:100vh;display:grid;place-items:center;background:#14110d;color:#f3e9d2;font-family:system-ui,sans-serif;padding:18px}' +
+    'main{max-width:440px;width:100%;background:#211b14;border:2px solid #57432a;border-radius:10px;padding:24px}' +
+    'h1{color:#ffd977;margin:0 0 8px;font-size:30px}p{color:#cbbd9d;line-height:1.55;font-weight:650}' +
+    'label{display:block;font-weight:850;margin:16px 0 6px}input{width:100%;box-sizing:border-box;padding:13px;border:2px solid #57432a;border-radius:6px;background:#120f0b;color:#fff;font:inherit}' +
+    'button{width:100%;margin-top:14px;padding:14px;border:2px solid #7ed957;border-radius:6px;background:#2e5d23;color:#fff;font:inherit;font-weight:900;cursor:pointer}' +
+    '</style></head><body><main><h1>🛠️ Editor de Jogo</h1>' +
+    '<p>Digite o <b>token do servidor</b> — o mesmo do painel de moderador (/painel), mostrado na janela onde o servidor está ligado. ' +
+    'Aqui você edita drops, preços dos NPCs, spawn de monstros e onde os chefes nascem, sem baixar um jogo novo.</p>' +
+    '<form method="get" action="/editor"><label for="token">Token</label>' +
+    '<input id="token" name="token" type="password" autocomplete="off" autofocus>' +
+    '<button type="submit">Abrir o editor</button></form></main></body></html>';
+}
+
+
+// Mapa original (para o editor pintar por cima): lê MAPAS_DADOS do
+// jogo.html (categorias + RLE em base64) e entrega só a região pedida.
+let mapaBaseCache = null;
+function carregarMapaBase() {
+  if (mapaBaseCache) return mapaBaseCache;
+  try {
+    const html = fs.readFileSync(GAME_FILE, 'utf8');
+    const mapas = {};
+    for (const id of ['superficie', 'andar1', 'andar2', 'andar3', 'andar4']) {
+      const ini = html.indexOf('\n  ' + id + ':{ cats:');
+      if (ini < 0) continue;
+      const trecho = html.slice(ini, ini + 4000000);
+      const mCats = trecho.match(/cats:(\[\[[\s\S]*?\]\]),/);
+      const mDados = trecho.match(/dados:((?:"[A-Za-z0-9+/=]+"\s*\+?\s*)+)\}/);
+      if (!mCats || !mDados) continue;
+      const cats = JSON.parse(mCats[1]);
+      const b64 = [...mDados[1].matchAll(/"([A-Za-z0-9+/=]+)"/g)].map((m) => m[1]).join('');
+      const bruto = Buffer.from(b64, 'base64');
+      const celulas = new Uint16Array(1000000);
+      let i = 0, pos = 0;
+      while (i < bruto.length && pos < 1000000) {
+        let qtd = 0, desloc = 0, b;
+        do { b = bruto[i++]; qtd |= (b & 127) << desloc; desloc += 7; } while (b & 128);
+        let categoria = 0; desloc = 0;
+        do { b = bruto[i++]; categoria |= (b & 127) << desloc; desloc += 7; } while (b & 128);
+        celulas.fill(categoria, pos, Math.min(1000000, pos + qtd));
+        pos += qtd;
+      }
+      mapas[id] = { cats, celulas };
+    }
+    mapaBaseCache = mapas;
+  } catch (_) { mapaBaseCache = {}; }
+  return mapaBaseCache;
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const path = url.pathname;
+
+  if (req.method === 'OPTIONS') {
+    cors(res);
+    res.writeHead(204);
+    return res.end();
+  }
+
+  if ((path === '/' || path === '/jogo' || path === '/index.html') && req.method === 'GET') {
+    const html = gameHtml();
+    if (html) {
+      cors(res);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return res.end(html);
+    }
+    return sendHttpJson(res, 200, { ok: true, jogo: 'Reinos de Brisa', online: players.size,
+      aviso: 'Coloque o jogo.html ao lado do server.js para servir o jogo neste endereço.' });
+  }
+
+  if ((path === '/painel' || path === '/admin') && req.method === 'GET') {
+    cors(res);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(require('./painel').html);
+  }
+
+  if (path === '/editor' && req.method === 'GET') {
+    cors(res);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    if (!isAdmin(req, url)) return res.end(editorLoginHtml());
+    const html = editorHtml();
+    return res.end(html || editorLoginHtml());
+  }
+
+  // Configuração publicada pelo editor: o jogo lê sem token (são só
+  // drops/preços/spawns/chefes); publicar/restaurar exige o token.
+  if (path === '/api/config' && req.method === 'GET')
+    return sendHttpJson(res, 200, { ok: true, config: configPublicada });
+  if (path === '/api/config' && req.method === 'POST') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    let body = {};
+    try { body = JSON.parse(await readBody(req, 9000000)) || {}; }
+    catch { return sendHttpJson(res, 400, { erro: 'JSON inválido ou grande demais' }); }
+    const cfg = validarConfig(body.config || body);
+    if (!cfg) return sendHttpJson(res, 400, { erro: 'configuração inválida' });
+    configPublicada = cfg;
+    if (!salvarConfig())
+      return sendHttpJson(res, 500, { erro: 'não consegui gravar dados-editados.json no servidor' });
+    broadcast({ type: 'config', config: configPublicada });
+    registrarHistorico('config-publicada', Object.keys(cfg.ajustes.mapa ? { mapa: 1 } : {}).length ? (cfg.ajustes.mapa.length + ' blocos de mapa, ' + Object.keys(cfg.ajustes.sprites).length + ' sprites') : '');
+    log('editor: configuração publicada (' +
+      Object.keys(cfg.ajustes.drops).length + ' drops, ' +
+      Object.keys(cfg.ajustes.precos).length + ' preços, ' +
+      (cfg.ajustes.spawns ? cfg.ajustes.spawns.length : 0) + ' spawns, ' +
+      (cfg.ajustes.chefes ? cfg.ajustes.chefes.filter((c) => c.ativo).length : 0) + ' chefes ativos)');
+    return sendHttpJson(res, 200, { ok: true, atualizadoEm: cfg.atualizadoEm });
+  }
+  if (path === '/api/config' && req.method === 'DELETE') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    configPublicada = null;
+    salvarConfig();
+    broadcast({ type: 'config', config: null });
+    log('editor: padrões restaurados');
+    return sendHttpJson(res, 200, { ok: true });
+  }
+
+  if (path === '/favicon.ico' && req.method === 'GET') {
+    res.writeHead(204);
+    return res.end();
+  }
+
+  if (path === '/api/status' && req.method === 'GET')
+    return sendHttpJson(res, 200, { ok: true, jogo: 'Reinos de Brisa', online: players.size });
+
+  // Estado completo (com inventário) só para o painel autenticado
+  if (path === '/api/players' && req.method === 'GET') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    const now = Date.now();
+    return sendHttpJson(res, 200, {
+      online: players.size,
+      players: [...players.values()].map((p) => ({
+        ...publicPlayer(p),
+        className: CLASSES[p.class],
+        floorLabel: p.floor === 0 ? 'Superfície' : 'Subsolo ' + p.floor,
+        activity: p.moving ? 'Andando em ' + p.area : 'Em ' + p.area,
+        coins: p.admin.coins, mana: p.admin.mana, maxMana: p.admin.maxMana,
+        equipment: p.admin.equipment, inventory: p.admin.inventory,
+        monstros: p.admin.monstros || [],
+        lastSeen: p.lastSeen,
+        onlineSeconds: Math.floor((now - p.onlineSince) / 1000),
+      })),
+    });
+  }
+
+  if (path === '/api/whitelist' && req.method === 'GET') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    return sendHttpJson(res, 200, { names: whitelist });
+  }
+  if (path === '/api/whitelist' && req.method === 'POST') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    let body = {};
+    try { body = JSON.parse(await readBody(req)) || {}; } catch { /* corpo inválido */ }
+    if (body.add && !devAllowed(body.add)) whitelist.push(sanitizeText(body.add, 40));
+    if (body.remove) whitelist = whitelist.filter((n) => n.toLowerCase() !== String(body.remove).toLowerCase());
+    saveWhitelist();
+    return sendHttpJson(res, 200, { names: whitelist });
+  }
+
+  if ((path === '/health' || path === '/healthz') && req.method === 'GET') {
+    return sendHttpJson(res, 200, {
+      ok: true,
+      game: 'Reinos de Brisa',
+      phase: 1,
+      playersOnline: players.size,
+      maxPlayers: MAX_PLAYERS,
+      uptimeSeconds: Math.floor((Date.now() - STARTED_AT) / 1000),
+    });
+  }
+
+  if (path === '/players' && req.method === 'GET') {
+    const now = Date.now();
+    return sendHttpJson(res, 200, {
+      ok: true,
+      playersOnline: players.size,
+      players: [...players.values()].map((p) => ({
+        name: p.name,
+        class: p.class,
+        level: p.level,
+        floor: p.floor,
+        area: p.area,
+        onlineSince: p.onlineSince,
+        onlineSeconds: Math.floor((now - p.onlineSince) / 1000),
+      })),
+    });
+  }
+
+  if ((path === '/admin/kick' || path === '/api/kick') && req.method === 'POST') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { ok: false, error: 'token inválido' });
+    const id = url.searchParams.get('id') || '';
+    const target = players.get(id);
+    if (!target) return sendHttpJson(res, 404, { ok: false, error: 'jogador não encontrado' });
+    sendJson(target, { type: 'announce', text: 'Você foi desconectado pelo administrador.' });
+    log(`admin expulsou: ${target.name}`);
+    closeConnection(target, 1000, 'expulso pelo admin');
+    return sendHttpJson(res, 200, { ok: true });
+  }
+
+  if ((path === '/admin/announce' || path === '/api/announce') && req.method === 'POST') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { ok: false, error: 'token inválido' });
+    let text = url.searchParams.get('text') || '';
+    if (!text) {
+      try { text = JSON.parse(await readBody(req)).text || ''; } catch { /* corpo inválido */ }
+    }
+    text = sanitizeText(text, LIMITS.announceMax);
+    if (!text) return sendHttpJson(res, 400, { ok: false, error: 'texto vazio' });
+    broadcast({ type: 'announce', text });
+    log(`anúncio do admin: ${text}`);
+    return sendHttpJson(res, 200, { ok: true });
+  }
+
+
+  // ---- contas: captcha, cadastro, login, sessão, save ----
+  if (path === '/api/captcha' && req.method === 'GET')
+    return sendHttpJson(res, 200, { ok: true, ...novoCaptcha(), turnstileSiteKey: TURNSTILE_SITE_KEY || null });
+
+  if (path === '/api/conta/criar' && req.method === 'POST') {
+    let body = {};
+    try { body = JSON.parse(await readBody(req, 65536)) || {}; } catch { return sendHttpJson(res, 400, { erro: 'dados inválidos' }); }
+    const usuario = String(body.usuario || '').trim();
+    const chave = ipDe(req) + '|' + usuario.toLowerCase();
+    if (tentativasDe(chave).falhas >= 10)
+      return sendHttpJson(res, 429, { erro: 'muitas tentativas; espere alguns minutos' });
+    if (!usuarioValido(usuario)) { registrarFalha(chave); return sendHttpJson(res, 400, { erro: 'usuário deve ter 3–24 letras/números (sem espaço)' }); }
+    if (String(body.senha || '').length < 6) { registrarFalha(chave); return sendHttpJson(res, 400, { erro: 'senha deve ter pelo menos 6 caracteres' }); }
+    const personagemNome = nomePersonagemValido(body.personagemNome || usuario);
+    if (!personagemNome) { registrarFalha(chave); return sendHttpJson(res, 400, { erro: 'nome do personagem inválido' }); }
+    if (!(await captchaOk(body, ipDe(req)))) { registrarFalha(chave); return sendHttpJson(res, 400, { erro: 'captcha errado ou vencido; tente o novo', captcha: novoCaptcha() }); }
+    const uKey = usuario.toLowerCase();
+    if (dados.contas[uKey]) { registrarFalha(chave); return sendHttpJson(res, 409, { erro: 'esse usuário já existe; entre com sua senha ou escolha outro' }); }
+    if (nomeEmUso(personagemNome, uKey)) { registrarFalha(chave); return sendHttpJson(res, 409, { erro: 'já existe um personagem com esse nome' }); }
+    const salt = crypto.randomBytes(16).toString('hex');
+    dados.contas[uKey] = { usuario, salt, hash: hashSenha(body.senha, salt), personagemNome,
+      save: saveValido(body.save) ? body.save : null, criadoEm: Date.now(), ultimoLogin: Date.now() };
+    limparFalhas(chave);
+    registrarHistorico('conta-criada', personagemNome);
+    salvarDados();
+    return sendHttpJson(res, 200, { ok: true, token: novaSessao(uKey), conta: contaPublica(uKey, dados.contas[uKey]), save: dados.contas[uKey].save });
+  }
+
+  if (path === '/api/conta/entrar' && req.method === 'POST') {
+    let body = {};
+    try { body = JSON.parse(await readBody(req, 65536)) || {}; } catch { return sendHttpJson(res, 400, { erro: 'dados inválidos' }); }
+    const usuario = String(body.usuario || '').trim();
+    const uKey = usuario.toLowerCase();
+    const chave = ipDe(req) + '|' + uKey;
+    const falhas = tentativasDe(chave).falhas;
+    if (falhas >= 10) return sendHttpJson(res, 429, { erro: 'muitas tentativas; espere alguns minutos' });
+    if (falhas >= 2 && !(await captchaOk(body, ipDe(req))))
+      return sendHttpJson(res, 400, { erro: 'resolva o captcha para continuar', precisaCaptcha: true, captcha: novoCaptcha() });
+    const conta = dados.contas[uKey];
+    if (!conta || !senhaConfere(body.senha || '', conta)) {
+      const f = registrarFalha(chave);
+      return sendHttpJson(res, 401, { erro: 'usuário ou senha errados', precisaCaptcha: f >= 2, captcha: f >= 2 ? novoCaptcha() : null });
+    }
+    limparFalhas(chave);
+    conta.ultimoLogin = Date.now(); salvarDados();
+    return sendHttpJson(res, 200, { ok: true, token: novaSessao(uKey), conta: contaPublica(uKey, conta), save: conta.save || null });
+  }
+
+  if (path === '/api/conta/eu' && req.method === 'GET') {
+    const sessao = contaDaSessao(req);
+    if (!sessao) return sendHttpJson(res, 401, { erro: 'sessão inválida ou vencida' });
+    return sendHttpJson(res, 200, { ok: true, conta: contaPublica(sessao.usuario, sessao.conta), save: sessao.conta.save || null });
+  }
+  if (path === '/api/conta/sair' && req.method === 'POST') {
+    const sessao = contaDaSessao(req);
+    if (sessao) { delete dados.sessoes[sessao.hash]; salvarDados(); }
+    return sendHttpJson(res, 200, { ok: true });
+  }
+  if (path === '/api/conta/save' && req.method === 'POST') {
+    const sessao = contaDaSessao(req);
+    if (!sessao) return sendHttpJson(res, 401, { erro: 'sessão inválida ou vencida' });
+    let body = {};
+    try { body = JSON.parse(await readBody(req, 1200000)) || {}; } catch { return sendHttpJson(res, 400, { erro: 'save inválido' }); }
+    if (!saveValido(body.save)) return sendHttpJson(res, 400, { erro: 'save inválido ou grande demais' });
+    sessao.conta.save = body.save;
+    sessao.conta.atualizadoEm = Date.now();
+    salvarDados();
+    return sendHttpJson(res, 200, { ok: true });
+  }
+
+  // ---- painel: contas, histórico, backup ----
+  if (path === '/api/admin/contas' && req.method === 'GET') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    const onlineNomes = new Set([...players.values()].map((p) => p.usuario).filter(Boolean));
+    return sendHttpJson(res, 200, { ok: true,
+      contas: Object.entries(dados.contas).map(([u, c]) => ({ ...contaPublica(u, c), online: onlineNomes.has(u) })),
+      historico: dados.historico.slice(0, 60),
+      avisoDisco: 'No Render free o disco é temporário: contas e edições podem se perder em redeploy/reinício. Exporte o backup JSON regularmente.' });
+  }
+  if (path === '/api/admin/backup' && req.method === 'GET') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    cors(res);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="reinos-de-brisa-backup.json"' });
+    return res.end(JSON.stringify({ formato: 'reinos-de-brisa-backup', versao: 1,
+      exportadoEm: new Date().toISOString(), dados, config: configPublicada, whitelist }, null, 2));
+  }
+  if (path === '/api/admin/backup' && req.method === 'POST') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    let body = {};
+    try { body = JSON.parse(await readBody(req, 20000000)) || {}; } catch { return sendHttpJson(res, 400, { erro: 'backup inválido' }); }
+    if (body.formato !== 'reinos-de-brisa-backup' || !body.dados || typeof body.dados.contas !== 'object')
+      return sendHttpJson(res, 400, { erro: 'esse arquivo não é um backup do Reinos de Brisa' });
+    dados = { contas: body.dados.contas || {}, sessoes: {}, historico: Array.isArray(body.dados.historico) ? body.dados.historico : [] };
+    if (Array.isArray(body.whitelist)) { whitelist = body.whitelist.map(String); saveWhitelist(); }
+    configPublicada = body.config ? validarConfig(body.config) : null;
+    salvarConfig();
+    registrarHistorico('backup-importado', Object.keys(dados.contas).length + ' contas');
+    salvarDados();
+    broadcast({ type: 'config', config: configPublicada });
+    return sendHttpJson(res, 200, { ok: true, contas: Object.keys(dados.contas).length });
+  }
+
+
+  if (path === '/api/admin/mapa-base' && req.method === 'GET') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    const mapa = url.searchParams.get('mapa') || 'superficie';
+    const base = carregarMapaBase()[mapa];
+    if (!base) return sendHttpJson(res, 404, { erro: 'mapa não encontrado no jogo.html' });
+    const x0 = Math.min(999, Math.max(0, Math.round(Number(url.searchParams.get('x')) || 0)));
+    const y0 = Math.min(999, Math.max(0, Math.round(Number(url.searchParams.get('y')) || 0)));
+    const w = Math.min(80, Math.max(1, Math.round(Number(url.searchParams.get('w')) || 40)));
+    const h = Math.min(80, Math.max(1, Math.round(Number(url.searchParams.get('h')) || 40)));
+    const celulas = [];
+    for (let y = y0; y < Math.min(1000, y0 + h); y++)
+      for (let x = x0; x < Math.min(1000, x0 + w); x++)
+        celulas.push(base.cats[base.celulas[y * 1000 + x]] || [23, 0, 1]);
+    return sendHttpJson(res, 200, { ok: true, mapa, x: x0, y: y0, w, h, celulas });
+  }
+
+  // sprites/tiles do jogo (assets ao lado do server.js)
+  if (path.startsWith('/assets/') && req.method === 'GET') {
+    const nome = decodeURIComponent(path).split('/').pop();
+    if (!/^[A-Za-z0-9._-]+\.(png|jpg|jpeg|webp|gif)$/.test(nome))
+      return sendHttpJson(res, 404, { ok: false, error: 'não encontrado' });
+    try {
+      let buf;
+      try { buf = fs.readFileSync(__dirname + '/assets/' + nome); }
+      catch (_) {
+        // GitHub via conector só aceita texto: assets também vão em
+        // assets-b64.json (base64) e são decodificados aqui.
+        if (!global.__assetsB64) {
+          try { global.__assetsB64 = JSON.parse(fs.readFileSync(__dirname + '/assets-b64.json', 'utf8')); }
+          catch (e) { global.__assetsB64 = {}; }
+        }
+        if (!global.__assetsB64[nome]) throw new Error('sem asset');
+        buf = Buffer.from(global.__assetsB64[nome], 'base64');
+      }
+      cors(res);
+      res.writeHead(200, { 'Content-Type': nome.endsWith('.png') ? 'image/png' : 'image/jpeg',
+        'Cache-Control': 'public, max-age=86400' });
+      return res.end(buf);
+    } catch (_) { return sendHttpJson(res, 404, { ok: false, error: 'não encontrado' }); }
+  }
+
+  return sendHttpJson(res, 404, { ok: false, error: 'não encontrado' });
+});
+
+server.on('upgrade', (req, socket) => {
+  const key = req.headers['sec-websocket-key'];
+  if (!key) {
+    socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+    return socket.destroy();
+  }
+  socket.write(
+    'HTTP/1.1 101 Switching Protocols\r\n' +
+    'Upgrade: websocket\r\n' +
+    'Connection: Upgrade\r\n' +
+    `Sec-WebSocket-Accept: ${wsAcceptKey(key)}\r\n\r\n`
+  );
+  socket.setNoDelay(true);
+  const conn = {
+    id: 'p' + (nextId++).toString(36) + crypto.randomBytes(3).toString('hex'),
+    socket,
+    buffer: Buffer.alloc(0),
+    fragments: [],
+    closed: false,
+    joined: false,
+    name: '',
+    class: 'guerreiro',
+    admin: cleanAdmin(null),
+    level: 1,
+    floor: 0,
+    area: '',
+    x: 0,
+    y: 0,
+    hp: 100,
+    maxHp: 100,
+    dir: 0,
+    moving: false,
+    onlineSince: Date.now(),
+    lastSeen: Date.now(),
+    msgTimes: [],
+    moveTimes: [],
+    chatTimes: [],
+    lastChatAt: 0,
+    updateTimer: null,
+  };
+  socket.on('data', (chunk) => {
+    try {
+      handleSocketData(conn, chunk);
+    } catch (err) {
+      log('erro de conexão:', err.message);
+      closeConnection(conn, 1011, 'erro');
+    }
+  });
+  socket.on('close', () => closeConnection(conn));
+  socket.on('error', () => closeConnection(conn));
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Reinos de Brisa — online básico na porta ${PORT}`);
+  console.log(`Jogo:   http://localhost:${PORT}/  (abra no navegador para jogar)`);
+  console.log(`Painel: http://localhost:${PORT}/painel`);
+  console.log(`Editor: http://localhost:${PORT}/editor  (mapa, monstros, itens, sprites, drops, preços, spawns e chefes — mesmo token do painel)`);
+  if (!process.env.ADMIN_TOKEN) console.log(`Token do painel (guarde, não compartilhe): ${ADMIN_TOKEN}`);
+});
