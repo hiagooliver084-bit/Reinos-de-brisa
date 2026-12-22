@@ -816,6 +816,19 @@ body.layout-horizontal #onlinePanel{width:min(580px,94vw)}
 #onlineEu b{color:#9fe870}
 .onlineLbl{display:block;font-size:12px;font-weight:900;letter-spacing:.5px;color:#ffd977;text-transform:uppercase;margin:10px 0 5px}
 #contaBox input{width:100%;min-height:44px;border:2px solid #6b5636;border-radius:3px;background:rgba(0,0,0,.45);color:#fff7e0;font:inherit;font-size:16px;font-weight:700;padding:8px 11px;box-sizing:border-box}
+#loginBox{max-width:min(440px,100%);margin:0 auto 14px;text-align:left;background:rgba(20,16,11,.94);border:2px solid #57432a;border-radius:4px;box-shadow:0 0 0 2px rgba(0,0,0,.5),0 6px 20px rgba(0,0,0,.5);padding:14px 16px 12px}
+#loginBox h2{font-family:VT323,monospace;font-size:31px;line-height:1;margin:0 0 6px;color:#ffd977;text-align:center;text-shadow:2px 2px 0 #000}
+.loginHint{margin:0 0 4px;font-size:13.5px;font-weight:700;line-height:1.5;color:#eadfc2;text-align:center}
+#contaStatus{font-size:13.5px;font-weight:800;line-height:1.45;color:#ffe9b0;background:rgba(0,0,0,.38);border:2px solid #57432a;padding:8px 10px;margin:10px 0 2px;overflow-wrap:anywhere}
+#btnContaEntrar{background:linear-gradient(180deg,#3f9e4d,#256b31)}
+#btnContaCriar{background:linear-gradient(180deg,#c98f1d,#8a5f06)}
+#btnContaSair,#btnContaRetry{background:linear-gradient(180deg,#5a4a33,#3a2f20)}
+#loginServidorBox{margin-top:12px;font-size:12.5px;font-weight:800;color:#d9cba6}
+#loginServidorBox summary{cursor:pointer;padding:6px 2px;color:#ffd977}
+#loginServidor{width:100%;min-height:44px;border:2px solid #6b5636;border-radius:3px;background:rgba(0,0,0,.45);color:#fff7e0;font:inherit;font-size:15px;font-weight:700;padding:8px 11px;box-sizing:border-box;margin-top:4px}
+#btnLoginServidorOficial{width:100%;min-height:46px;margin-top:8px;border-radius:3px;border:2px solid #ffe9a8;background:linear-gradient(180deg,#2e6da8,#1c4a75);color:#fff;font-weight:900;font-size:14.5px;padding:7px 6px}
+#contaLogadoLinha{margin:0 auto 10px;max-width:min(440px,100%);font-size:15px;font-weight:900;color:#b8f59a;text-shadow:1px 1px 0 #000}
+.nameRow input[readonly]{color:#ffe9b0}
 #onlineUrl{width:100%;min-height:48px;border:2px solid #6b5636;border-radius:3px;background:rgba(0,0,0,.45);color:#fff7e0;font:inherit;font-size:16px;font-weight:700;padding:9px 11px}
 #onlineUrl::placeholder{color:#9a8a68}
 .onlineBtnRow{display:flex;gap:8px;margin-top:8px}
@@ -1015,7 +1028,7 @@ body.layout-vertical #startScreen h1{padding:0 64px}
     <button class="menuBtn" id="btnInv" title="Bolsa / inventário (I)"><span class="ico">🎒</span><span class="lbl">Bolsa</span></button>
     <button class="menuBtn" id="btnSkills" title="Habilidades (K)"><span class="ico">🏋️</span><span class="lbl">Habilidades</span></button>
     <button class="menuBtn" id="btnLoja" title="Loja do mercador (F perto dele)"><span class="ico">🛒</span><span class="lbl">Loja</span></button>
-    <button class="menuBtn" id="btnOnline" title="Online — jogadores, mapa ao vivo e chat (tecla O)"><span class="ico">🌐</span><span class="lbl">Online</span><span id="onlineDot"></span><span id="onlineBadge" class="hidden">0</span></button>
+    <button class="menuBtn" id="btnOnline" title="Online — jogadores, mapa ao vivo e chat (tecla O); conecta sozinho ao entrar"><span class="ico">🌐</span><span class="lbl">Online</span><span id="onlineDot"></span><span id="onlineBadge" class="hidden">0</span></button>
     <button class="menuBtn" id="btnHelp" title="Menu e ajuda"><span class="ico">⚙️</span><span class="lbl">Menu</span></button>
     <button class="menuBtn" id="btnTelaCheia" title="Tela cheia (entrar/sair)" aria-pressed="false"><span class="ico" id="telaCheiaIco">⛶</span><span class="lbl" id="telaCheiaLbl">Tela cheia</span></button>
     <button class="menuBtn" id="btnRecolher" aria-label="Recolher menu" title="Recolher / expandir menu"><span class="ico" id="recolherIco">›</span><span class="lbl" id="recolherLbl">Recolher</span></button>
@@ -1094,45 +1107,24 @@ body.layout-vertical #startScreen h1{padding:0 64px}
     <h3>🌐 Online <button class="panelClose" id="btnCloseOnline" aria-label="Fechar painel Online">✕</button></h3>
     <div class="onlineStatus">
       <span class="dot" id="onlineStatusDot"></span>
-      <span><b id="onlineStatusTxt">Desconectado</b><p id="onlineStatusDetalhe">Online é opcional: aperte Conectar para entrar. Sem conexão, o jogo continua um jogador normalmente.</p></span>
+      <span><b id="onlineStatusTxt">Desconectado</b><p id="onlineStatusDetalhe">Ao entrar no jogo você já conecta online automaticamente.</p></span>
     </div>
     <p id="onlineEu"></p>
-    <div id="contaBox">
-      <span class="onlineLbl">👤 Conta do servidor (personagem salvo na conta)</span>
-      <p id="contaStatus" class="shopHint" style="margin:4px 0">Sem conta: o progresso fica só neste aparelho. Crie uma conta ou entre para o personagem ficar salvo no servidor e abrir em qualquer aparelho.</p>
-      <div id="contaForm">
-        <label class="onlineLbl" for="contaUsuario">Usuário</label>
-        <input id="contaUsuario" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" placeholder="ex.: oliver">
-        <label class="onlineLbl" for="contaSenha">Senha</label>
-        <input id="contaSenha" type="password" autocomplete="current-password" maxlength="72" placeholder="mínimo 6 caracteres">
-        <label class="onlineLbl" for="contaPersonagem">Nome do personagem (só ao criar conta; único)</label>
-        <input id="contaPersonagem" type="text" autocomplete="off" maxlength="24" placeholder="nome que os outros veem">
-        <div id="contaCaptcha" class="hidden">
-          <label class="onlineLbl" for="contaCaptchaResposta" id="contaCaptchaPergunta">Captcha</label>
-          <div class="onlineBtnRow">
-            <input id="contaCaptchaResposta" type="number" inputmode="numeric" autocomplete="off" placeholder="resposta" style="flex:1">
-            <button id="btnContaCaptchaNovo" type="button">↻ Nova pergunta</button>
-          </div>
-        </div>
-        <div class="onlineBtnRow">
-          <button id="btnContaEntrar" type="button">🔑 Entrar</button>
-          <button id="btnContaCriar" type="button">✨ Criar conta</button>
-        </div>
-      </div>
-      <div class="onlineBtnRow hidden" id="contaSairRow">
-        <button id="btnContaSair" type="button">Sair da conta</button>
-      </div>
+    <span class="onlineLbl">👤 Conta</span>
+    <p id="contaStatusPainel" class="shopHint" style="margin:4px 0">Você entra na conta antes de jogar; o personagem fica salvo no servidor.</p>
+    <div class="onlineBtnRow">
+      <button id="btnContaSairPainel" type="button">Sair da conta (volta para a tela de login)</button>
     </div>
-    <label class="onlineLbl" for="onlineUrl">Endereço do servidor (seu servidor já vem preenchido)</label>
-    <input id="onlineUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="http://localhost:8787">
+    <label class="onlineLbl" for="onlineUrl">Endereço do servidor (o oficial já vem preenchido)</label>
+    <input id="onlineUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://reinos-de-brisa.onrender.com">
     <div class="onlineBtnRow">
       <button id="btnOnlineConectar" type="button">🔌 Conectar</button>
       <button id="btnOnlineDesconectar" type="button" disabled>Desconectar</button>
     </div>
     <div class="onlineBtnRow">
-      <button id="btnOnlineOficial" type="button">🏠 Usar meu servidor (localhost:8787)</button>
+      <button id="btnOnlineOficial" type="button">🏠 Usar servidor oficial</button>
     </div>
-    <p class="shopHint" style="margin:7px 0 0">O endereço do seu servidor (<b>http://localhost:8787</b> no PC onde ele roda; pelo link do túnel, o endereço já vem certo) já vem preenchido, mas <b>nada conecta nem envia seu nome, posição ou chat até você apertar Conectar</b>. Ao conectar, você entra com o nome, a classe e o level do personagem; seu inventário e equipamentos vão <b>só para o painel do dono do servidor</b>, nunca para os outros jogadores. Se trocar o endereço, ele fica salvo neste navegador — <b>Usar meu servidor</b> só preenche o endereço local de volta. Depois de conectado, se cair, reconecta sozinho — <b>Desconectar</b> para as tentativas.</p>
+    <p class="shopHint" style="margin:7px 0 0">Você <b>já entra online automaticamente</b> ao entrar no jogo com sua conta — os outros jogadores aparecem no mundo, na lista e no mapa ao vivo, e o chat global funciona. Seu inventário e equipamentos vão <b>só para o painel do dono do servidor</b>, nunca para os outros jogadores. Se a conexão cair, ela <b>reconecta sozinha</b>; <b>Desconectar</b> para as tentativas até você apertar Conectar de novo. O endereço oficial já vem preenchido; se trocar, ele fica salvo neste navegador.</p>
 
     <span class="onlineLbl">🗺️ Mapa ao vivo — Superfície</span>
     <canvas id="onlineMap" width="660" height="380" role="img" aria-label="Mapa ao vivo da superfície com um pontinho para cada jogador"></canvas>
@@ -1219,18 +1211,60 @@ body.layout-vertical #startScreen h1{padding:0 64px}
     <h1>⚔️ Reinos de Brisa</h1>
     <p class="sub">RPG de navegador em pixel art — <b>mapa no estilo do esboço do Oliver</b>, com as sprites 32×32 dele: você nasce na <b>Praia dos Novatos</b>, passa pelo Refúgio Inicial até <b>Midgard</b> e explora floresta, deserto, pântano, montanhas, vulcão e Terras Sombrias. Para chegar a <b>Asgard</b>, desça pelos <b>subsolos -1 a -4</b> — passagem e caça espelhada — atravesse pelo andar mais fundo e suba do outro lado.</p>
     <p class="versionBadge">🗺️ mapa do esboço do Oliver · superfície + subsolos -1 a -4 · 🎨 blocos 32×32 · 👁️ campo de visão 8+8 lados · 4+4 cima/baixo · 🏰 5 cidades · ⚡ FPS · ⛶ tela cheia</p>
-    <div class="nameRow">
-      <label for="playerName">Nome:</label>
-      <input id="playerName" type="text" value="Oliver" maxlength="16" autocomplete="off" spellcheck="false">
+    <div id="loginBox">
+      <h2>👤 Entrar ou criar conta</h2>
+      <p class="loginHint">Primeiro acesso? <b>Crie sua conta</b> com usuário, senha e o nome do personagem. Já tem conta? É só <b>entrar</b>. Seu personagem fica salvo no servidor e você já entra <b>online</b>, vendo os outros jogadores.</p>
+      <div id="contaBox">
+        <p id="contaStatus">Crie sua conta ou entre para jogar.</p>
+        <div id="contaForm">
+          <label class="onlineLbl" for="contaUsuario">Usuário</label>
+          <input id="contaUsuario" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" placeholder="ex.: oliver">
+          <label class="onlineLbl" for="contaSenha">Senha</label>
+          <input id="contaSenha" type="password" autocomplete="current-password" maxlength="72" placeholder="mínimo 6 caracteres">
+          <label class="onlineLbl" for="contaPersonagem">Nome do personagem (só ao criar conta; único)</label>
+          <input id="contaPersonagem" type="text" autocomplete="off" maxlength="24" placeholder="nome que os outros veem">
+          <div id="contaCaptcha" class="hidden">
+            <label class="onlineLbl" for="contaCaptchaResposta" id="contaCaptchaPergunta">Captcha</label>
+            <div class="onlineBtnRow">
+              <input id="contaCaptchaResposta" type="number" inputmode="numeric" autocomplete="off" placeholder="resposta" style="flex:1">
+              <button id="btnContaCaptchaNovo" type="button">↻ Nova pergunta</button>
+            </div>
+          </div>
+          <div class="onlineBtnRow">
+            <button id="btnContaEntrar" type="button">🔑 Entrar</button>
+            <button id="btnContaCriar" type="button">✨ Criar conta</button>
+          </div>
+        </div>
+        <div class="onlineBtnRow hidden" id="contaRetryRow">
+          <button id="btnContaRetry" type="button">↻ Tentar de novo</button>
+        </div>
+        <div class="onlineBtnRow hidden" id="contaSairRow">
+          <button id="btnContaSair" type="button">Usar outra conta</button>
+        </div>
+      </div>
+      <details id="loginServidorBox">
+        <summary>Endereço do servidor</summary>
+        <input id="loginServidor" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Endereço do servidor">
+        <button id="btnLoginServidorOficial" type="button">🏠 Usar servidor oficial</button>
+      </details>
     </div>
-    <button class="bigBtn hidden" id="btnContinue">Continuar aventura</button>
-    <div class="classes" id="classGrid"></div>
+    <div id="personagemBox" class="hidden">
+      <p id="contaLogadoLinha"></p>
+      <div class="nameRow">
+        <label for="playerName">Personagem:</label>
+        <input id="playerName" type="text" value="Oliver" maxlength="24" autocomplete="off" spellcheck="false" readonly>
+      </div>
+      <button class="bigBtn hidden" id="btnContinue">Continuar aventura</button>
+      <p class="loginHint hidden" id="escolherClasseHint" style="margin-bottom:11px">Conta pronta! Agora escolha sua classe para criar o personagem e entrar no mundo já online:</p>
+      <div class="classes" id="classGrid"></div>
+      <button class="ghostBtn" id="btnTrocarConta" type="button">Trocar de conta</button>
+    </div>
     <div class="howto">
       <b>Como jogar</b><br>
       👆 <b>Toque no chão para andar. Toque num monstro para atacar.</b> O personagem anda sozinho até o lugar marcado com ✕, desviando de muros e árvores. Ao tocar num monstro, ele vira seu alvo (círculo vermelho): seu personagem chega no alcance da classe e bate sozinho até o monstro cair. Toque no chão para cancelar e andar para outro lugar, ou toque em outro monstro para trocar de alvo.<br>
       📱 <b>Celular, em pé ou deitado:</b> tudo por toque — chão para andar, monstro para atacar, NPC para ir até ele e abrir o banco ou a loja, boneco de treino para ir skillar, item no chão para ir pegar. Slots quadrados embaixo: habilidade, poções e ataque.<br>
       <span id="howtoTeclas">💻 <b>Computador (horizontal):</b> clique do mesmo jeito, ou <b>W A S D</b>/setas andar · <b>Espaço</b> atacar · <b>E</b> especial · <b>1</b> poção de vida · <b>2</b> poção de mana · <b>M</b> mapa · <b>I</b> bolsa · <b>K</b> habilidades. Todas as teclas são <b>configuráveis</b> em Menu → Configuração → Atalhos.</span><br>
-      🌐 <b>Online (opcional):</b> nada conecta sozinho. No botão <b>Online</b> do menu, aperte <b>Conectar</b> quando quiser ver os <b>jogadores online e onde estão</b> (lista + mapa ao vivo), enxergar os outros no mundo e usar o <b>chat global</b>. Sem conectar, o jogo é um jogador normalmente.<br>
+      🌐 <b>Conta e online:</b> crie sua conta ou entre <b>antes de jogar</b> — o personagem fica salvo no servidor e você já entra no mundo <b>conectado online</b>, vendo os outros jogadores no mapa e no mundo, com <b>chat global</b> no botão <b>Online</b> do menu. Se a conexão cair, ela reconecta sozinha.<br>
       🏃 <b>Velocidade e level infinito:</b> você começa devagar e ganha <b>+1 de Velocidade a cada 2 leveis</b> (Lv.3, 5, 7...), para sempre — o level não tem máximo, dá para passar do Lv.1000 e continuar subindo e correndo mais rápido. Veja sua Velocidade em <b>Menu → Configuração → Status</b> e no <b>Inventário</b>.<br>
             🏋️ <b>Maestrias:</b> Corpo-a-corpo, Distância, Magia e Defesa. Nos bonecos de treino das cidades (3 em cada uma — espada, arco e cristal), toque num boneco e seu personagem treina aquela maestria sem perigo; andar interrompe. Fora do jogo, o treino offline continua rendendo um pouco.<br>
             🏰 <b>Cidades:</b> <b>Praia dos Novatos</b> (nascimento) → <b>Refúgio Inicial</b> → <b>Midgard</b> (ferreiro) → <b>Fortaleza Lv.25+</b> e, do outro lado do subsolo, <b>Asgard</b> (Specialist). Todas são áreas seguras com banco/cofre compartilhado, suprimentos, equipamentos e treino. Visitar uma cidade a pé desbloqueia a <b>viagem rápida</b> em <b>Loja → Viajar</b> (fora de combate; define a cidade natal do respawn). <b>Pergaminhos de Midgard/Asgard</b> continuam nos suprimentos — o de Asgard exige Lv.150 <b>e</b> já ter chegado a Asgard pelo subsolo pelo menos uma vez.<br>
@@ -1243,7 +1277,7 @@ body.layout-vertical #startScreen h1{padding:0 64px}
       👁️ <b>Campo de visão:</b> no zoom padrão o boneco fica bem no centro, com <b>8 blocos para a esquerda, 8 para a direita, 4 para cima e 4 para baixo</b> (17×9 blocos contando o do boneco; a altura acompanha o formato da tela sem deformar os blocos, então em pé aparecem mais fileiras acima/abaixo). 🔍 <b>Zoom:</b> botões <b>+ / −</b>; no computador, roda do mouse ou teclas <b>+</b> e <b>−</b>; em <b>Menu → Configuração → Opções</b> dá para voltar ao padrão.<br>
       📐 <b>Tamanho da HUD:</b> em <b>Menu → Configuração → Opções</b>, de <b>50% a 120%</b> com botões −/+ e barra deslizante, ao vivo e salvo no navegador. Padrão de <b>100% no PC e no celular em pé</b> (menu espaçoso); diminua se quiser liberar o centro da tela — cada layout guarda o seu ajuste.
     </div>
-    <p class="note">🌐 Online opcional: no botão <b>Online</b>, aperte Conectar para ver os jogadores e onde estão, os outros no mundo e o chat global. Sem conectar, continua um jogador normalmente. Progresso, nome e zoom ficam salvos neste navegador.</p>
+    <p class="note">👤 Crie sua conta ou entre para jogar: o personagem fica salvo no servidor, abre em qualquer aparelho e você já entra online vendo os outros jogadores.</p>
   </div>
 </div>
 
@@ -8181,7 +8215,7 @@ mapaOliverImg.onload=function(){
 };
 mapaOliverImg.onerror=function(){
   if(!mapaOliverImg.dataset.reserva){mapaOliverImg.dataset.reserva="1";
-    mapaOliverImg.src="assets/mapa-oliver-32.png?v="+Date.now();}
+    mapaOliverImg.src="assets/mapa-oliver-32.png"+Date.now();}
 };
 try{mapaOliverImg.decoding="async";}catch(e){}
 mapaOliverImg.src="assets/mapa-oliver-32.png";
@@ -17977,6 +18011,7 @@ $("btnHelp").addEventListener("click",alternarConfig);
 $("btnCancelRestart").addEventListener("click",function(){$("confirmScreen").classList.add("hidden");if(running)paused=false;});
 $("btnConfirmRestart").addEventListener("click",function(){
   try{localStorage.removeItem(SAVE_KEY);}catch(e){}
+  if(typeof contaLimparSaveServidor==="function")contaLimparSaveServidor();
   $("confirmScreen").classList.add("hidden");
   mostrarInicio();
 });
@@ -18044,15 +18079,9 @@ function mostrarInicio(){
   running=false;paused=true;
   $("hud").classList.add("hidden");
   $("startScreen").classList.remove("hidden");
-  var s=carregarSave(),btn=$("btnContinue");
-  if(s){
-    btn.classList.remove("hidden");
-    $("playerName").value=sanitizarNome(s.nome);
-    var hab=s.habilidades||{};
-    var habClasse=hab[MAESTRIA_POR_CLASSE[s.classe]]||hab.principal;
-    btn.textContent="▶ Continuar: "+sanitizarNome(s.nome)+" · "+CLASSES[s.classe].nome+" Lv. "+(s.nivel||1)+" · "+(s.moedas||0)+" moedas"+
-      (habClasse?" · "+MAESTRIAS[MAESTRIA_POR_CLASSE[s.classe]].nome+" "+sanitizarSkill(habClasse).nivel:"");
-  }else btn.classList.add("hidden");
+  /* conta antes de jogar: login/criar conta -> personagem -> mundo
+     já online. A etapa é decidida em atualizarEtapaInicio(). */
+  if(typeof atualizarEtapaInicio==="function")atualizarEtapaInicio();
 }
 var grid=$("classGrid");
 Object.keys(CLASSES).forEach(function(chave){
@@ -18061,16 +18090,26 @@ Object.keys(CLASSES).forEach(function(chave){
   b.innerHTML="<span class='face spriteFace' style='"+estiloSpriteHtml(SPRITE_CLASSE[chave],1.65)+"'>"+c.face+"</span><span><h2>"+c.nome+"</h2><p>"+c.desc+"</p>"+
     "<p class='tags'>"+c.tags+"<br>✨ Habilidade: "+c.skill+"<br>🏋️ Maestria da classe: "+MAESTRIAS[MAESTRIA_POR_CLASSE[chave]].nome+" + Defesa</p></span>";
   b.addEventListener("click",function(){
+    if(!MODO_PAINEL&&!(typeof conta!=="undefined"&&conta.token&&contaVerificada)){
+      if(typeof atualizarEtapaInicio==="function")atualizarEtapaInicio();
+      return;
+    }
     offlineMsg=null;
-    player=novoJogador(chave,$("playerName").value);recalcularStats(true);
+    var nome=(typeof conta!=="undefined"&&conta.personagemNome)||$("playerName").value;
+    player=novoJogador(chave,nome);recalcularStats(true);
     beep(660,0.15,"triangle",0.06);comecar();
   });
   grid.appendChild(b);
 });
 $("btnContinue").addEventListener("click",function(){
-  var s=carregarSave();if(!s)return;
+  if(!MODO_PAINEL&&!(typeof conta!=="undefined"&&conta.token&&contaVerificada)){
+    if(typeof atualizarEtapaInicio==="function")atualizarEtapaInicio();
+    return;
+  }
+  var s=(typeof contaSaveParaContinuar==="function")?contaSaveParaContinuar():carregarSave();
+  if(!s)return;
   aplicarSave(s);
-  player.nome=sanitizarNome($("playerName").value); // permite trocar o nome ao continuar
+  if(typeof conta!=="undefined"&&conta.personagemNome)player.nome=conta.personagemNome;
   beep(660,0.15,"triangle",0.06);comecar();
   toast("Bem-vindo de volta, "+player.nome+" Lv. "+player.nivel+"!");
 });
@@ -18084,12 +18123,12 @@ $("btnContinue").addEventListener("click",function(){
      receber: welcome / player_join / player_update /
               player_leave / chat / announce
    Online é opcional e só conecta quando o jogador aperta
-   Conectar no painel (o endereço do servidor do Oliver fica
-   pré-preenchido: http://localhost:8787, ou o próprio link
-   quando o jogo é aberto pelo servidor dele/túnel — sem enviar
-   nada antes de apertar Conectar). Sem conexão nada muda: o
-   jogo continua um jogador e só você aparece na lista — nenhum
-   jogador é inventado. Para os outros jogadores vão só nome,
+   A conta é criada/entrar ANTES de jogar, na tela inicial, e ao
+   entrar no mundo o online conecta sozinho (endereço oficial
+   pré-preenchido, ou o próprio link quando o jogo é aberto pelo
+   servidor dele/túnel). O painel Online continua para status,
+   lista, mapa ao vivo e chat, com Desconectar/Conectar manuais
+   e reconexão automática — nenhum jogador é inventado. Para os outros jogadores vão só nome,
    classe, level, andar, área, posição e vida; inventário,
    equipamentos e moedas vão num campo separado ("admin") que o
    servidor guarda só para o painel do dono, sem repassar.
@@ -18097,7 +18136,7 @@ $("btnContinue").addEventListener("click",function(){
    fillText (nunca como HTML) e mensagem malformada é ignorada.
    ============================================================ */
 var ONLINE_KEY="reinos-de-brisa-online-v1";
-var ONLINE_SERVIDOR_PADRAO="http://localhost:8787";
+var ONLINE_SERVIDOR_PADRAO="https://reinos-de-brisa.onrender.com"; /* servidor oficial do Oliver (Render) */
 /* quando o jogo é servido pelo servidor do Oliver (link direto ou
    túnel), ele injeta esta marca e o padrão vira o próprio endereço
    da página — quem abre o link conecta no servidor certo sem digitar */
@@ -18137,8 +18176,15 @@ function onlineCarregarUrl(){
   try{
     var salvo=JSON.parse(localStorage.getItem(ONLINE_KEY));
     if(salvo&&typeof salvo.url==="string"&&salvo.url.trim()&&
-       salvo.url.indexOf("railway.app")<0) /* servidor antigo, fechado: ignora */
-      return salvo.url.slice(0,300);
+       salvo.url.indexOf("railway.app")<0){ /* servidor antigo, fechado: ignora */
+      var u=salvo.url.slice(0,300);
+      /* localhost salvo de testes antigos não alcança o servidor
+         oficial no celular/artefato: só vale com a página local */
+      var paginaLocal=/^(localhost|127\.0\.0\.1)$/.test(location.hostname||"");
+      if(!paginaLocal&&/\/\/(localhost|127\.0\.0\.1)([:\/]|$)/.test(u))
+        return onlineEnderecoPadrao();
+      return u;
+    }
   }catch(e){}
   return onlineEnderecoPadrao();
 }
@@ -18199,11 +18245,11 @@ function onlineRenderStatus(){
     else if(online.status==="conectando")
       d="Falando com o servidor… o jogo continua normalmente enquanto isso.";
     else if(online.status==="erro")
-      d=online.erro||"Não foi possível conectar. Confira se o servidor está ligado e o endereço, ou toque em Usar meu servidor.";
+      d=online.erro||"Não foi possível conectar. Confira se o servidor está ligado e o endereço, ou toque em Usar servidor oficial.";
     else if(online.desconectouManual)
-      d="Você desconectou. Toque em Conectar para voltar — o jogo continua um jogador normalmente.";
+      d="Você desconectou. Toque em Conectar para voltar a ver os outros jogadores.";
     else
-      d="Online é opcional: aperte Conectar para entrar com o nome do personagem. Sem conexão, o jogo continua um jogador normalmente.";
+      d="Ao entrar no jogo você já conecta online automaticamente com sua conta.";
     if(det.textContent!==d)det.textContent=d;
   }
   var btnC=document.getElementById("btnOnlineConectar");
@@ -18219,7 +18265,7 @@ function onlineRenderStatus(){
     var campoO=document.getElementById("onlineUrl");
     var jaPadrao=onlineEhPadrao(campoO?campoO.value:onlineCarregarUrl());
     btnO.disabled=jaPadrao&&(online.status==="conectado"||online.status==="conectando");
-    btnO.textContent=jaPadrao?"🏠 Meu servidor (endereço preenchido)":"🏠 Usar meu servidor (localhost:8787)";
+    btnO.textContent=jaPadrao?"🏠 Servidor oficial (endereço preenchido)":"🏠 Usar servidor oficial";
   }
   var input=document.getElementById("onlineChatInput");
   var enviar=document.getElementById("btnOnlineEnviar");
@@ -18562,7 +18608,7 @@ function conectarOnline(manual){
   if(!url){
     online.querConectar=false;
     online.status="erro";
-    online.erro="Endereço inválido. Confira o endereço ou toque em Usar meu servidor.";
+    online.erro="Endereço inválido. Confira o endereço ou toque em Usar servidor oficial.";
     onlineRender();
     return;
   }
@@ -18643,7 +18689,7 @@ function desconectarOnline(){
   if(online.ws){try{online.ws.close();}catch(e){} online.ws=null;}
   online.id=null; online.jogadores={}; online.selecionado=null;
   online.status="desconectado"; online.erro=""; online.tentativas=0;
-  logMsg("🌐 Você desconectou do servidor. O jogo continua um jogador.","azul");
+  logMsg("🌐 Você desconectou do servidor. Aperte Conectar no painel Online para voltar.","azul");
   onlineRender();
 }
 function onlineSanitizarJogador(bruto){
@@ -18700,13 +18746,22 @@ function onlineUpsert(bruto,anunciar){
 }
 
 /* ============================================================
-   CONTA DO SERVIDOR — usuário+senha, captcha do servidor e
-   personagem salvo na conta. Sem conta, o save local continua
-   valendo normalmente (offline). O token fica neste navegador.
+   CONTA DO SERVIDOR — criar conta / entrar ANTES de jogar, na
+   tela inicial (usuário+senha, captcha do servidor, personagem
+   salvo na conta). Depois de entrar, a etapa do personagem
+   aparece (continuar o da conta ou escolher a classe) e ao
+   entrar no mundo o online conecta sozinho. O token fica neste
+   navegador; na próxima abertura a sessão é conferida no
+   servidor (/api/conta/eu) e o personagem da conta é carregado.
    ============================================================ */
 var CONTA_KEY="reinos-de-brisa-conta-v1";
 var conta={token:null,usuario:null,personagemNome:null,captchaId:null,
   ultimoSaveEm:0,saveTimer:null,base:""};
+var contaVerificada=false;      /* sessão conferida/criada nesta abertura */
+var contaVerificando=false;     /* conferindo a sessão salva no servidor */
+var contaErroVerificar=false;   /* servidor não respondeu ao conferir */
+var contaSaveServidor=null;     /* save do personagem vindo da conta */
+var contaOcupado=false;         /* entrar/criar em andamento */
 (function carregarConta(){
   try{
     var c=JSON.parse(localStorage.getItem(CONTA_KEY));
@@ -18736,10 +18791,114 @@ function contaStatus(texto){
 function contaRender(){
   var form=document.getElementById("contaForm");
   var sair=document.getElementById("contaSairRow");
+  var retry=document.getElementById("contaRetryRow");
   if(form)form.classList.toggle("hidden",!!conta.token);
   if(sair)sair.classList.toggle("hidden",!conta.token);
-  if(conta.token)contaStatus("✅ Logado como "+(conta.personagemNome||conta.usuario||"")+
-    " — o personagem fica salvo no servidor e abre em qualquer aparelho. Aperte Conectar para jogar online.");
+  if(retry)retry.classList.toggle("hidden",!(conta.token&&contaErroVerificar&&!contaVerificando));
+  var entrar=document.getElementById("btnContaEntrar");
+  var criar=document.getElementById("btnContaCriar");
+  if(entrar)entrar.disabled=contaOcupado;
+  if(criar)criar.disabled=contaOcupado;
+  var painel=document.getElementById("contaStatusPainel");
+  if(painel)painel.textContent=conta.token
+    ?"✅ Logado como "+(conta.personagemNome||conta.usuario||"")+
+      " — personagem salvo no servidor; você já entra online ao jogar."
+    :"Você entra na conta antes de jogar; o personagem fica salvo no servidor.";
+  var nomeFixo=document.getElementById("playerName");
+  if(nomeFixo&&conta.personagemNome)nomeFixo.value=conta.personagemNome;
+  var linha=document.getElementById("contaLogadoLinha");
+  if(linha)linha.textContent=conta.token
+    ?"✅ Conta: "+(conta.usuario||"")+" · personagem "+(conta.personagemNome||""):"";
+  var loginSrv=document.getElementById("loginServidor");
+  if(loginSrv&&document.activeElement!==loginSrv&&!loginSrv.value)
+    loginSrv.value=onlineCarregarUrl();
+}
+function contaLimparSaveServidor(){contaSaveServidor=null;}
+/* save para o botão Continuar: o da conta; sem ele, o deste
+   aparelho (personagem de antes das contas é adotado pela conta
+   ao entrar — o salvar() do comecar manda para o servidor) */
+function contaSaveParaContinuar(){
+  if(contaSaveServidor&&CLASSES[contaSaveServidor.classe])return contaSaveServidor;
+  return carregarSave();
+}
+/* etapa da tela inicial: login -> personagem. Sem conta
+   verificada, classe/continuar não aparecem nem funcionam. */
+function atualizarEtapaInicio(){
+  var loginBox=document.getElementById("loginBox");
+  var persBox=document.getElementById("personagemBox");
+  if(!loginBox||!persBox)return;
+  if(MODO_PAINEL){loginBox.classList.add("hidden");persBox.classList.remove("hidden");return;}
+  contaRender();
+  if(conta.token&&contaVerificada){
+    loginBox.classList.add("hidden");
+    persBox.classList.remove("hidden");
+    var s=contaSaveParaContinuar(),btn=document.getElementById("btnContinue");
+    var grid=document.getElementById("classGrid");
+    var hint=document.getElementById("escolherClasseHint");
+    if(s){
+      btn.classList.remove("hidden");
+      grid.classList.add("hidden");
+      if(hint)hint.classList.add("hidden");
+      var hab=s.habilidades||{};
+      var habClasse=hab[MAESTRIA_POR_CLASSE[s.classe]]||hab.principal;
+      btn.textContent="▶ Entrar no jogo: "+(conta.personagemNome||sanitizarNome(s.nome))+
+        " · "+CLASSES[s.classe].nome+" Lv. "+(s.nivel||1)+" · "+(s.moedas||0)+" moedas"+
+        (habClasse?" · "+MAESTRIAS[MAESTRIA_POR_CLASSE[s.classe]].nome+" "+sanitizarSkill(habClasse).nivel:"")+
+        " · já online 🌐";
+    }else{
+      btn.classList.add("hidden");
+      grid.classList.remove("hidden");
+      if(hint)hint.classList.remove("hidden");
+    }
+    return;
+  }
+  persBox.classList.add("hidden");
+  loginBox.classList.remove("hidden");
+  if(conta.token){
+    if(contaVerificando)
+      contaStatus("⏳ Conferindo sua conta no servidor… (no plano grátis ele pode levar ~1 min para acordar)");
+    else if(contaErroVerificar)
+      contaStatus("⚠️ Não consegui falar com o servidor para conferir sua conta ("+(conta.personagemNome||conta.usuario||"")+
+        "). Confira sua internet e tente de novo — ou use outra conta.");
+    else contaVerificarSessao();
+  }else if(!conta.captchaId&&!contaOcupado){
+    /* captcha pronto para o Criar conta (e acorda o servidor) */
+    contaPedirCaptcha(true);
+  }
+}
+function contaVerificarSessao(){
+  if(!conta.token||contaVerificando||MODO_PAINEL)return;
+  var base=contaBase();
+  if(!base){contaErroVerificar=true;atualizarEtapaInicio();return;}
+  contaVerificando=true;contaErroVerificar=false;
+  contaRender();
+  contaStatus("⏳ Conferindo sua conta no servidor… (no plano grátis ele pode levar ~1 min para acordar)");
+  fetch(base+"/api/conta/eu",{cache:"no-store",
+    headers:{"Authorization":"Bearer "+conta.token}})
+    .then(function(r){return r.json().then(function(d){return {ok:r.ok,status:r.status,d:d};});})
+    .then(function(res){
+      contaVerificando=false;
+      if(res.ok&&res.d.conta){
+        conta.usuario=res.d.conta.usuario;
+        conta.personagemNome=res.d.conta.personagemNome;
+        conta.base=base;contaVerificada=true;
+        contaSaveServidor=res.d.save||null;
+        contaSalvarLocal();
+        if(!running)atualizarEtapaInicio();else contaRender();
+        return;
+      }
+      /* sessão vencida/inválida: volta para o login */
+      conta.token=null;contaVerificada=false;contaSaveServidor=null;
+      contaSalvarLocal();contaRender();
+      if(!running){
+        atualizarEtapaInicio();
+        contaStatus("Sua sessão venceu. Entre de novo com usuário e senha para jogar.");
+      }
+    })
+    .catch(function(){
+      contaVerificando=false;contaErroVerificar=true;
+      if(!running)atualizarEtapaInicio();else contaRender();
+    });
 }
 function contaMostrarCaptcha(captcha){
   var box=document.getElementById("contaCaptcha");
@@ -18752,20 +18911,31 @@ function contaMostrarCaptcha(captcha){
     box.classList.remove("hidden");
   }else{conta.captchaId=null;box.classList.add("hidden");}
 }
-function contaPedirCaptcha(){
+function contaPedirCaptcha(silencioso){
   var base=contaBase();
-  if(!base){contaStatus("Confira o endereço do servidor acima.");return Promise.resolve(null);}
+  if(!base){if(!silencioso)contaStatus("Confira o endereço do servidor em “Endereço do servidor” abaixo.");return Promise.resolve(null);}
   return fetch(base+"/api/captcha",{cache:"no-store"})
     .then(function(r){return r.json();})
     .then(function(d){contaMostrarCaptcha(d);return d;})
-    .catch(function(){contaStatus("Não consegui falar com o servidor para o captcha. Ele está ligado? No plano grátis ele pode levar ~1 min para acordar.");return null;});
+    .catch(function(){
+      if(!silencioso)contaStatus("Não consegui falar com o servidor para o captcha. Ele está ligado? No plano grátis ele pode levar ~1 min para acordar — tente de novo.");
+      return null;});
 }
 function contaAplicarLogin(dados,criou){
   conta.token=dados.token;
   conta.usuario=dados.conta.usuario;
   conta.personagemNome=dados.conta.personagemNome;
   conta.base=contaBase();
+  contaVerificada=true;contaErroVerificar=false;
+  contaSaveServidor=dados.save||null;
   contaSalvarLocal();contaRender();contaMostrarCaptcha(null);
+  var senhaEl=document.getElementById("contaSenha");
+  if(senhaEl)senhaEl.value="";
+  if(!running){
+    /* tela inicial: agora é a etapa do personagem */
+    atualizarEtapaInicio();
+    return;
+  }
   if(dados.save&&CLASSES[dados.save.classe]){
     aplicarSave(dados.save);
     player.nome=conta.personagemNome;
@@ -18783,6 +18953,7 @@ function contaAplicarLogin(dados,criou){
     toast(criou?"✨ Conta criada! Personagem salvo no servidor.":"🔑 Bem-vindo, "+conta.personagemNome+"!");
   }
   if(onlineConectado())onlineEnviarJoin();
+  else conectarOnline(false); /* entrou na conta = já entra online */
 }
 function contaEnviarSave(forcar){
   if(!conta.token||!player||MODO_PAINEL)return;
@@ -18794,6 +18965,7 @@ function contaEnviarSave(forcar){
   }
   conta.ultimoSaveEm=agora;
   var save=montarSave();
+  contaSaveServidor=save;
   if(onlineConectado())onlineEnviar({type:"save",save:save});
   var base=conta.base||contaBase();
   if(base&&typeof fetch==="function")
@@ -18802,45 +18974,67 @@ function contaEnviarSave(forcar){
       body:JSON.stringify({save:save})}).catch(function(){});
 }
 function contaAcao(criar){
+  if(contaOcupado)return;
   var base=contaBase();
-  if(!base){contaStatus("Confira o endereço do servidor acima.");return;}
+  if(!base){contaStatus("Confira o endereço do servidor em “Endereço do servidor” abaixo.");return;}
   var usuario=document.getElementById("contaUsuario").value.trim();
   var senha=document.getElementById("contaSenha").value;
   var personagem=document.getElementById("contaPersonagem").value.trim();
   if(!usuario||!senha){contaStatus("Preencha usuário e senha.");return;}
+  if(criar&&senha.length<6){contaStatus("A senha precisa ter pelo menos 6 caracteres.");return;}
+  if(criar&&!personagem){contaStatus("Escolha o nome do personagem para criar a conta.");return;}
   var corpo={usuario:usuario,senha:senha,
     captchaId:conta.captchaId,
     captchaResposta:document.getElementById("contaCaptchaResposta").value};
   if(criar){
-    corpo.personagemNome=personagem||(player?player.nome:usuario);
-    if(player)corpo.save=montarSave();
+    corpo.personagemNome=personagem;
+    /* só manda o personagem atual se já estiver jogando; na tela
+       inicial quem vale é o save da conta/aparelho ao continuar */
+    if(running&&player)corpo.save=montarSave();
     if(!conta.captchaId){
       contaStatus("Resolva o captcha para criar a conta:");
       contaPedirCaptcha();return;
     }
+    if(!String(corpo.captchaResposta).trim()){
+      contaStatus("Responda o captcha para criar a conta.");
+      return;
+    }
   }
-  contaStatus(criar?"Criando conta…":"Entrando… (no plano grátis o servidor pode levar ~1 min para acordar)");
+  contaOcupado=true;contaRender();
+  contaStatus(criar?"✨ Criando sua conta…":"🔑 Entrando… (no plano grátis o servidor pode levar ~1 min para acordar)");
   fetch(base+(criar?"/api/conta/criar":"/api/conta/entrar"),{method:"POST",
     headers:{"Content-Type":"application/json"},body:JSON.stringify(corpo)})
     .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
     .then(function(res){
+      contaOcupado=false;
       if(res.ok&&res.d.token){contaAplicarLogin(res.d,criar);return;}
+      contaRender();
       contaStatus("⚠️ "+(res.d.erro||"Não deu certo. Tente de novo."));
       if(res.d.captcha)contaMostrarCaptcha(res.d.captcha);
-      else if(criar||res.d.precisaCaptcha)contaPedirCaptcha();
+      else if(criar||res.d.precisaCaptcha)contaPedirCaptcha(true);
     })
-    .catch(function(){contaStatus("⚠️ Não consegui falar com o servidor. Confira o endereço e se ele está ligado; no plano grátis, espere ~1 min e tente de novo.");});
+    .catch(function(){
+      contaOcupado=false;contaRender();
+      contaStatus("⚠️ Não consegui falar com o servidor. Confira sua internet e o endereço do servidor; no plano grátis, espere ~1 min e tente de novo.");
+    });
 }
 function contaSair(){
+  var estavaJogando=running;
+  if(estavaJogando&&conta.token)contaEnviarSave(true);
   var base=conta.base||contaBase();
   if(base&&conta.token)
     fetch(base+"/api/conta/sair",{method:"POST",
       headers:{"Authorization":"Bearer "+conta.token}}).catch(function(){});
   conta.token=null;conta.usuario=null;conta.personagemNome=null;
+  contaVerificada=false;contaErroVerificar=false;contaSaveServidor=null;
   contaSalvarLocal();contaRender();
-  contaStatus("Você saiu da conta. O progresso continua salvo neste aparelho; entre de novo para voltar ao personagem do servidor.");
+  if(estavaJogando){
+    desconectarOnline();
+    fecharOnline();
+    mostrarInicio();
+  }else atualizarEtapaInicio();
+  contaStatus("Você saiu da conta. Entre ou crie uma conta para jogar — seu personagem continua salvo no servidor.");
 }
-
 function onlineReceber(texto){
   var msg;
   try{msg=JSON.parse(String(texto));}catch(e){return;}
@@ -19008,19 +19202,27 @@ function desenharSetaOnline(){
 function usarMeuServidor(){
   var campo=document.getElementById("onlineUrl");
   if(campo)campo.value=onlineEnderecoPadrao();
+  var login=document.getElementById("loginServidor");
+  if(login)login.value=onlineEnderecoPadrao();
   onlineSalvarUrl(onlineEnderecoPadrao());
   onlineRenderStatus();
-  toast("🏠 Endereço do seu servidor preenchido — aperte Conectar para entrar online.");
+  if(running&&conta.token&&!onlineConectado())conectarOnline(false);
+  else toast("🏠 Endereço do servidor oficial preenchido.");
 }
 function onlineAoComecar(){
   fecharOnline();
   var campo=document.getElementById("onlineUrl");
   if(campo&&!campo.value)campo.value=onlineCarregarUrl();
   if(onlineConectado()){onlineEnviarJoin();onlineRenderStatus();return;}
-  /* online é opcional: nada conecta nem envia nome/posição/chat
-     até o jogador abrir o painel Online e apertar Conectar */
+  /* entrou com a conta = já entra online, sem apertar Conectar;
+     se cair, a reconexão automática cuida (Desconectar no painel
+     Online para as tentativas) */
+  if(!MODO_PAINEL&&typeof conta!=="undefined"&&conta.token){
+    logMsg("🌐 Conectando online automaticamente… os outros jogadores aparecem no mundo e no painel Online.","azul");
+    conectarOnline(false);
+    return;
+  }
   onlineRenderStatus();
-  logMsg("🌐 Online opcional: abra Menu → Online e aperte Conectar quando quiser ver outros jogadores e usar o chat.","azul");
 }
 /* --- ligações da interface do painel --- */
 document.getElementById("btnOnline").addEventListener("click",alternarOnline);
@@ -19029,13 +19231,45 @@ document.getElementById("btnOnlineConectar").addEventListener("click",function()
 document.getElementById("btnContaEntrar").addEventListener("click",function(){contaAcao(false);});
 document.getElementById("btnContaCriar").addEventListener("click",function(){contaAcao(true);});
 document.getElementById("btnContaSair").addEventListener("click",contaSair);
-document.getElementById("btnContaCaptchaNovo").addEventListener("click",contaPedirCaptcha);
+document.getElementById("btnContaSairPainel").addEventListener("click",contaSair);
+document.getElementById("btnTrocarConta").addEventListener("click",contaSair);
+document.getElementById("btnContaRetry").addEventListener("click",function(){
+  contaErroVerificar=false;contaVerificarSessao();});
+document.getElementById("btnContaCaptchaNovo").addEventListener("click",function(){contaPedirCaptcha();});
+["contaUsuario","contaSenha"].forEach(function(id){
+  document.getElementById(id).addEventListener("keydown",function(e){
+    if(e.key==="Enter"){e.preventDefault();contaAcao(false);}
+  });
+});
+["contaPersonagem","contaCaptchaResposta"].forEach(function(id){
+  document.getElementById(id).addEventListener("keydown",function(e){
+    if(e.key==="Enter"){e.preventDefault();contaAcao(true);}
+  });
+});
+/* endereço do servidor na tela de login, sincronizado com o painel */
+document.getElementById("loginServidor").addEventListener("change",function(){
+  var v=this.value.trim();
+  var campo=document.getElementById("onlineUrl");
+  if(campo)campo.value=v;
+  onlineSalvarUrl(v);
+  conta.captchaId=null;
+  if(!conta.token)contaPedirCaptcha(true);
+  onlineRenderStatus();
+});
+document.getElementById("btnLoginServidorOficial").addEventListener("click",function(){
+  usarMeuServidor();
+  conta.captchaId=null;
+  if(!conta.token)contaPedirCaptcha(true);
+  contaStatus("🏠 Servidor oficial preenchido. Crie sua conta ou entre para jogar.");
+});
 contaRender();
 document.getElementById("btnOnlineDesconectar").addEventListener("click",desconectarOnline);
 document.getElementById("btnOnlineOficial").addEventListener("click",usarMeuServidor);
 document.getElementById("onlineUrl").addEventListener("input",onlineRenderStatus);
 document.getElementById("onlineUrl").addEventListener("change",function(){
   onlineSalvarUrl(this.value.trim());
+  var login=document.getElementById("loginServidor");
+  if(login)login.value=this.value.trim();
 });
 document.getElementById("onlineUrl").addEventListener("keydown",function(e){
   if(e.key==="Enter"){e.preventDefault();conectarOnline(true);}
