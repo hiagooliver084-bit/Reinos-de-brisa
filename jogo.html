@@ -1108,6 +1108,104 @@ body.hud-minima.layout-horizontal .promptBtn{bottom:calc(18px + 130px * var(--hu
  body.hud-minima.layout-horizontal #log{bottom:calc(14px + 62px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
  body.hud-minima.layout-vertical .sidePanel{top:calc(max(6px,env(safe-area-inset-top)) + 72px * var(--hud-scale))}
 }
+/* ===== HUD mínima ULTRA-limpa (padrão) =====
+   Só vida/mana/XP compactos, nome/level pequenos e moedas
+   ícone + número curto no canto; a área aparece ao trocar de
+   zona e some depois de alguns segundos (classe zona-oculta,
+   via JS); minimapa bem menor (toque abre o mapa grande);
+   slots menores e sem rótulo; log/chat só com a última
+   mensagem, numa linha curta; rota e missão viram setinha/
+   selo discreto (toque continua funcionando). O menu segue
+   atrás do ☰. HUD completa continua como antes, em
+   Menu → Configuração → Opções. */
+body.hud-minima #stats,body.hud-minima #topMenu,body.hud-minima #miniMapWrap,body.hud-minima #zoomBtns{background:rgba(16,12,8,.78);border-width:1px;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+body.hud-minima #stats{padding:3px 6px 4px}
+body.hud-minima #stats .row{gap:5px}
+body.hud-minima #stats .rowRight{gap:6px}
+body.hud-minima #stats .bar{margin-top:2px;border-width:1px}
+body.hud-minima #statsMeta{max-height:16px;transition:opacity .5s ease,max-height .5s ease,margin .5s ease}
+body.hud-minima.zona-oculta #statsMeta{opacity:0;max-height:0;margin-top:0;overflow:hidden}
+body.hud-minima #rotaChip,body.hud-minima #missaoChip{display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:34px;height:26px;margin:3px 4px 0 0;padding:0 8px;border-radius:999px;font-size:0;line-height:1;vertical-align:top}
+body.hud-minima #rotaChip::before{content:"➤";font-size:12px}
+body.hud-minima #missaoChip::before{content:"📜";font-size:12px}
+body.hud-minima #rotaChip::after,body.hud-minima #missaoChip::after{content:var(--chip-extra,"");font-size:10.5px;font-weight:900;margin-left:3px}
+body.hud-minima:not(.menu-aberto) #recolherLbl{display:none}
+body.hud-minima #btnRecolher .ico{font-size:20px}
+body.hud-minima .slot{border-width:2px}
+body.hud-minima .slot .slotLbl,body.hud-minima .slot .keyBadge{display:none!important}
+body.hud-minima .slot .count{font-size:15px;right:2px;bottom:0}
+body.hud-minima #log .logMsg:not(:last-child){display:none}
+body.hud-minima .logMsg{font-size:11px;line-height:1.25;padding:2px 7px;background:rgba(8,8,6,.45);border-left-width:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.hud-minima #toast{font-size:13px;padding:5px 10px}
+body.hud-minima #banner h2{font-size:clamp(24px,5vw,38px)}
+body.hud-minima #banner p{font-size:12.5px}
+body.hud-minima .promptBtn{min-height:44px;padding:6px 16px;font-size:15px;border-width:2px}
+body.hud-minima #fpsHud{font-size:12px;margin-top:2px}
+body.hud-minima.menu-aberto #zoomBtns button{width:32px;height:32px;font-size:18px}
+/* --- ultra no celular em pé: cantos livres, centro limpo --- */
+body.hud-minima.layout-vertical #stats{width:calc(min(198px,calc(100vw - 72px)) / max(1,var(--hud-scale)))}
+body.hud-minima.layout-vertical #pname{font-size:14.5px}
+body.hud-minima.layout-vertical #plevel,body.hud-minima.layout-vertical #coinWrap{font-size:12.5px}
+body.hud-minima.layout-vertical #stats .bar{height:11px}
+body.hud-minima.layout-vertical #stats .bar:not(#xpBar) span{font-size:11px}
+body.hud-minima.layout-vertical #stats #xpBar{height:3px}
+body.hud-minima.layout-vertical #statsMeta{font-size:9.5px;margin-top:2px}
+body.hud-minima.layout-vertical #topMenu{padding:2px}
+body.hud-minima.layout-vertical #btnRecolher{flex:0 0 44px;width:44px;min-height:44px}
+body.hud-minima.layout-vertical.menu-aberto #topMenu{top:calc(max(6px,env(safe-area-inset-top)) + 100px * var(--hud-scale))}
+body.hud-minima.layout-vertical.menu-aberto .menuBtn{min-height:46px}
+body.hud-minima.layout-vertical #miniMapWrap{top:calc(max(6px,env(safe-area-inset-top)) + 54px * var(--hud-scale));padding:2px;opacity:.92}
+body.hud-minima.layout-vertical #miniMapWrap canvas{width:64px;height:42px}
+body.hud-minima.layout-vertical.menu-aberto #zoomBtns{top:calc(max(6px,env(safe-area-inset-top)) + 248px * var(--hud-scale))}
+body.hud-minima.layout-vertical #toast{top:calc(max(6px,env(safe-area-inset-top)) + 106px * var(--hud-scale));max-width:calc(82vw / max(1,var(--hud-scale)))}
+body.hud-minima.layout-vertical #banner{top:min(calc(max(6px,env(safe-area-inset-top)) + 150px * var(--hud-scale)),30%)}
+body.hud-minima.layout-vertical #log{left:8px;width:min(262px,64vw);transform:scale(var(--hud-scale));transform-origin:bottom left;bottom:calc(66px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body.hud-minima.layout-vertical #bottomLeft{left:8px;bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));gap:5px}
+body.hud-minima.layout-vertical #bottomRight{right:8px;bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));gap:5px}
+body.hud-minima.layout-vertical #btnSkill{width:min(52px,calc(13.5vw / max(1,var(--hud-scale))));height:min(52px,calc(13.5vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-vertical #btnPot,body.hud-minima.layout-vertical #btnPotMana{width:min(46px,calc(12vw / max(1,var(--hud-scale))));height:min(46px,calc(12vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-vertical #btnAtk{width:min(64px,calc(16.5vw / max(1,var(--hud-scale))));height:min(64px,calc(16.5vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-vertical .slot .ico{font-size:23px}
+body.hud-minima.layout-vertical #btnSkill .ico{font-size:25px}
+body.hud-minima.layout-vertical #btnAtk .ico{font-size:30px}
+body.hud-minima.layout-vertical .slot .ico.icoImg{width:27px;height:27px}
+body.hud-minima.layout-vertical #btnAtk .ico.icoImg{width:33px;height:33px}
+body.hud-minima.layout-vertical .promptBtn{bottom:calc(112px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body.hud-minima.layout-vertical .sidePanel{top:calc(max(6px,env(safe-area-inset-top)) + 68px * var(--hud-scale))}
+@media(min-width:701px){
+ body.hud-minima.layout-vertical #log{left:calc(50% - 272px)}
+ body.hud-minima.layout-vertical #bottomLeft{left:calc(50% - 272px)}
+ body.hud-minima.layout-vertical #bottomRight{right:calc(50% - 272px)}
+}
+/* --- ultra deitado / PC --- */
+body.hud-minima.layout-horizontal #stats{top:8px;left:8px;width:min(218px,calc(36vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-horizontal #pname{font-size:15.5px}
+body.hud-minima.layout-horizontal #plevel,body.hud-minima.layout-horizontal #coinWrap{font-size:13px}
+body.hud-minima.layout-horizontal #stats .bar{height:11px}
+body.hud-minima.layout-horizontal #stats .bar:not(#xpBar) span{font-size:11.5px}
+body.hud-minima.layout-horizontal #stats #xpBar{height:3px}
+body.hud-minima.layout-horizontal #statsMeta{font-size:10px;margin-top:2px}
+body.hud-minima.layout-horizontal #topMenu{top:8px;right:8px;padding:2px}
+body.hud-minima.layout-horizontal #btnRecolher{width:44px;min-height:44px}
+body.hud-minima.layout-horizontal.menu-aberto .menuBtn{width:min(52px,calc(7vw / max(1,var(--hud-scale))));min-height:48px}
+body.hud-minima.layout-horizontal.menu-aberto .menuBtn .ico{font-size:18px}
+body.hud-minima.layout-horizontal.menu-aberto .menuBtn .lbl{font-size:9.5px}
+body.hud-minima.layout-horizontal #miniMapWrap{top:calc(8px + 54px * var(--hud-scale));right:8px;padding:2px;opacity:.92}
+body.hud-minima.layout-horizontal #miniMapWrap canvas{width:78px;height:51px}
+body.hud-minima.layout-horizontal.menu-aberto #zoomBtns{top:calc(8px + 104px * var(--hud-scale))}
+body.hud-minima.layout-horizontal #toast{top:calc(8px + 60px * var(--hud-scale))}
+body.hud-minima.layout-horizontal #banner{top:18%}
+body.hud-minima.layout-horizontal .sidePanel{top:calc(8px + 60px * var(--hud-scale))}
+body.hud-minima.layout-horizontal #log{width:min(300px,32vw);bottom:calc(82px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body.hud-minima.layout-horizontal #bottomLeft,body.hud-minima.layout-horizontal #bottomRight{gap:5px}
+body.hud-minima.layout-horizontal #btnSkill{width:min(56px,calc(11vw / max(1,var(--hud-scale))));height:min(56px,calc(11vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-horizontal #btnPot,body.hud-minima.layout-horizontal #btnPotMana{width:min(48px,calc(9.5vw / max(1,var(--hud-scale))));height:min(48px,calc(9.5vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-horizontal #btnAtk{width:min(68px,calc(13vw / max(1,var(--hud-scale))));height:min(68px,calc(13vw / max(1,var(--hud-scale))))}
+body.hud-minima.layout-horizontal .slot .ico{font-size:24px}
+body.hud-minima.layout-horizontal #btnAtk .ico{font-size:32px}
+body.hud-minima.layout-horizontal .slot .ico.icoImg{width:30px;height:30px}
+body.hud-minima.layout-horizontal #btnAtk .ico.icoImg{width:36px;height:36px}
+body.hud-minima.layout-horizontal .promptBtn{bottom:calc(108px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 </style>
 </head>
 <body>
@@ -1413,7 +1511,7 @@ body.hud-minima.layout-horizontal .promptBtn{bottom:calc(18px + 130px * var(--hu
             🗺️ <b>Superfície (1000×1000 blocos, x 0–1000 e y 0–1000):</b> Praia dos Novatos Lv.1–10 · Porto da Enseada Lv.1–5 · Floresta Antiga Lv.10–25 · Labirinto de Pedra Lv.15–30 · Campos de Brisa Lv.25–40 · Deserto Lv.40–80 · Pântano Lv.80–130 · Bosque de Outono Lv.130–180 · Montanhas Lv.180–260 · Vulcão Lv.260–380 · Ruínas Lv.380–500 · Terras Sombrias Lv.500–650 · Terras Geladas Lv.650–800 · Reino Demônio Lv.800–1000, com a Ilha da Arena isolada para evento especial. O <b>Lv.</b> ao lado da barra de vida do monstro mostra a força (verde fraco, amarelo parecido, vermelho perigo).<br>
             🕳️ <b>Subsolos -1 a -4:</b> rede de passagem <b>e</b> área de caça ao mesmo tempo. Entradas no <b>antigo Midgard, Floresta Antiga, Deserto, Pântano e Terras Sombrias</b> (e em Asgard, do outro lado) — e uma cidade em cada andar: <b>Refúgio no -1, Midgard no -2, Fortaleza no -3</b>, perto da escada de chegada. Os lados oeste e leste do -1, -2 e -3 são separados — só se encontram no <b>-4</b>: para chegar a Asgard, desça andar a andar, atravesse pelo -4 e suba do outro lado. Os monstros são <b>espelhados</b>: as mesmas famílias da superfície, mais fortes a cada andar (<b>-1</b> Terra/Esgoto Lv.50–150 · <b>-2</b> Pedra/Catacumbas Lv.150–350 · <b>-3</b> Cristal/Gelo Lv.350–650 · <b>-4</b> Vulcão Profundo Lv.650–1000). Abra o <b>Mapa</b> (◀ Superfície/-1..-4 ▶), arraste para olhar e toque curto para marcar destino em qualquer andar — sem caminho direto, o personagem usa as escadas sozinho, descendo e subindo até chegar.<br>
       👁️ <b>Campo de visão:</b> no zoom padrão o boneco fica bem no centro, com <b>8 blocos para a esquerda, 8 para a direita, 4 para cima e 4 para baixo</b> (17×9 blocos contando o do boneco; a altura acompanha o formato da tela sem deformar os blocos, então em pé aparecem mais fileiras acima/abaixo). 🔍 <b>Zoom:</b> botões <b>+ / −</b>; no computador, roda do mouse ou teclas <b>+</b> e <b>−</b>; em <b>Menu → Configuração → Opções</b> dá para voltar ao padrão.<br>
-      🧹 <b>HUD mínima:</b> na tela só o essencial — vida, mana, XP, nome/level/moedas e área, com minimapa e slots menores. Mapa, Bolsa, Habilidades, Loja, Online e opções ficam no botão <b>☰ Menu</b> (o zoom +/− aparece com ele aberto). Prefere tudo aberto? <b>☰ Menu → Menu → Configuração → Opções → HUD completa</b>. Lá também dá para ajustar o <b>tamanho da HUD</b> de 50% a 120%, ao vivo e salvo no navegador.
+      🧹 <b>HUD mínima:</b> tela ultra-limpa — só vida, mana e XP compactos, nome/level pequenos e moedas em número curto; a área aparece ao trocar de zona e some sozinha, o minimapa é bem pequeno (toque abre o mapa), os slots não têm rótulo, o log mostra só a última mensagem e a rota da missão vira uma setinha discreta. Mapa, Bolsa, Habilidades, Loja, Online e opções ficam no botão <b>☰</b> (o zoom +/− aparece com ele aberto). Prefere tudo aberto? <b>☰ → Menu → Configuração → Opções → HUD completa</b>. Lá também dá para ajustar o <b>tamanho da HUD</b> de 50% a 120%, ao vivo e salvo no navegador.
     </div>
     <p class="note">👤 Crie sua conta ou entre para jogar: o personagem fica salvo no servidor, abre em qualquer aparelho e você já entra online vendo os outros jogadores.</p>
   </div>
@@ -5643,15 +5741,31 @@ function definirMenuRecolhido(recolhido){
 function menuRecolhido(){
   return !document.body.classList.contains("menu-aberto");
 }
+/* área/zona na HUD mínima: aparece ao trocar de zona e some
+   sozinha depois de alguns segundos; na completa fica fixa */
+var zonaOcultaTimer=null;
+function mostrarZonaTemporaria(){
+  document.body.classList.remove("zona-oculta");
+  if(zonaOcultaTimer)clearTimeout(zonaOcultaTimer);
+  zonaOcultaTimer=null;
+  if(hudModo==="minima"){
+    zonaOcultaTimer=setTimeout(function(){
+      document.body.classList.add("zona-oculta");
+    },4500);
+  }
+}
 function definirHudModo(modo,avisar){
   hudModo=(modo==="completa")?"completa":"minima";
   document.body.classList.toggle("hud-minima",hudModo==="minima");
   document.body.classList.toggle("hud-completa",hudModo==="completa");
   try{localStorage.setItem(HUD_MODO_KEY,hudModo);}catch(e){}
   definirMenuRecolhido(hudModo==="minima");
+  mostrarZonaTemporaria(); /* mínima: área some em segundos; completa: fixa */
+  if(typeof player!=="undefined"&&player&&typeof atualizarHUD==="function")
+    atualizarHUD(true); /* moedas/vida no formato curto ou completo, na hora */
   if(avisar){
     toast(hudModo==="minima"
-      ?"🧹 HUD mínima: só vida, mana, XP e área — o resto fica no botão ☰ Menu."
+      ?"🧹 HUD mínima: só vida, mana e XP — o resto fica no botão ☰."
       :"🧩 HUD completa: menu, zoom e slots de equipamento de volta na tela.");
     beep(700,0.1,"sine",0.04);
   }
@@ -6319,6 +6433,22 @@ function formatarNumero(n){
   if(!isFinite(n))return "∞";
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,".");
 }
+/* número curto da HUD mínima: 9.999, 12,5k, 3,4M, 1,2B */
+function formatarCurto(n){
+  if(!isFinite(n))return "∞";
+  var a=Math.abs(n);
+  if(a<10000)return formatarNumero(n);
+  var unidades=[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"k"]];
+  for(var i=0;i<unidades.length;i++){
+    if(a>=unidades[i][0]){
+      var v=n/unidades[i][0];
+      var s=Math.abs(v)>=100?String(Math.round(v))
+        :(Math.round(v*10)/10).toFixed(1).replace(".",",").replace(",0","");
+      return s+unidades[i][1];
+    }
+  }
+  return formatarNumero(n);
+}
 /* XP para o próximo nível de skill: rápido no começo, mais lento depois. */
 function skillXpNecessario(nivel){
   var v=40*Math.pow(1.16,Math.max(0,nivel-10));
@@ -6837,8 +6967,11 @@ function logMsg(texto,classe){
   div.textContent=texto;
   log.appendChild(div);
   while(log.children.length>3)log.removeChild(log.firstChild);
-  setTimeout(function(){div.style.opacity=0;},6500);
-  setTimeout(function(){if(div.parentNode)div.parentNode.removeChild(div);},7400);
+  /* HUD mínima: só a última mensagem aparece (CSS) e ela some
+     mais rápido, para não poluir a tela */
+  var esperaLog=(typeof hudModo!=="undefined"&&hudModo==="minima")?3800:6500;
+  setTimeout(function(){div.style.opacity=0;},esperaLog);
+  setTimeout(function(){if(div.parentNode)div.parentNode.removeChild(div);},esperaLog+900);
 }
 var toastAtual="";
 function toast(msg,dur){toastAtual=msg;toastEl.textContent=msg;toastEl.style.opacity=1;
@@ -12023,6 +12156,11 @@ function atualizarRotaChip(){
     " — toque p/ andar até lá";
   setClasseHud(chip,"hidden",false);
   setTextoHud("rotaChip",txt);
+  /* HUD mínima: vira só a setinha ➤ + distância (CSS esconde o
+     texto; o título guarda a rota completa) */
+  chip.title=txt;
+  chip.style.setProperty("--chip-extra",
+    '"'+(mesmoAndar?formatarCurto(dist):"escadas")+'"');
 }
 /* chip da missão ativa: objetivo + progresso, toque abre o painel */
 function atualizarMissaoChip(){
@@ -12035,6 +12173,20 @@ function atualizarMissaoChip(){
     :"📜 "+ativa.titulo+": "+textoProgressoMissao(ativa);
   setClasseHud(chip,"hidden",false);
   setTextoHud("missaoChip",txt);
+  /* HUD mínima: vira só o selo 📜 + progresso curto (CSS esconde
+     o texto; o título guarda o objetivo completo) */
+  chip.title=txt;
+  var extraMissao="✓";
+  if(!missaoPronta(ativa)){
+    for(var i=0;i<ativa.objetivos.length;i++){
+      if(!objetivoCumprido(ativa,i)){
+        extraMissao=formatarCurto(progressoObjetivo(ativa,i))+"/"+
+          formatarCurto(metaObjetivo(ativa.objetivos[i]));
+        break;
+      }
+    }
+  }
+  chip.style.setProperty("--chip-extra",'"'+extraMissao+'"');
 }
 /* ---------- HUD ---------- */
 function $(id){return document.getElementById(id);}
@@ -12060,10 +12212,12 @@ function atualizarHUD(forcar){
   if(!player)return;
   var c=CLASSES[player.classe];
   /* barras e recarga: todo frame, mas só escrevem se mudaram */
+  var fmtHud=hudModo==="minima"?formatarCurto:formatarNumero;
+  var sepHud=hudModo==="minima"?"/":" / ";
   setBarraHud("hpFill",player.hp/player.hpMax*100);
-  setTextoHud("hpText",formatarNumero(player.hp)+" / "+formatarNumero(player.hpMax));
+  setTextoHud("hpText",fmtHud(player.hp)+sepHud+fmtHud(player.hpMax));
   setBarraHud("mpFill",player.mana/player.manaMax*100);
-  setTextoHud("mpText",formatarNumero(player.mana)+" / "+formatarNumero(player.manaMax));
+  setTextoHud("mpText",fmtHud(player.mana)+sepHud+fmtHud(player.manaMax));
   var xpMax=xpNecessario(player.nivel);
   setBarraHud("xpFill",player.xp/xpMax*100);
   setTextoHud("xpText","XP "+formatarNumero(player.xp)+" / "+formatarNumero(xpMax));
@@ -12106,7 +12260,14 @@ function atualizarHUD(forcar){
   }
   // Status da Configuração (atualiza ao vivo enquanto treina/caça)
   if(!$("skills").classList.contains("hidden")&&cfgAba==="status")atualizarStatus();
-  setTextoHud("coinText",formatarNumero(player.moedas));
+  /* moedas: na mínima só ícone + número curto (total no título) */
+  setTextoHud("coinText",hudModo==="minima"
+    ?formatarCurto(player.moedas):formatarNumero(player.moedas));
+  var elCoinWrap=elHud("coinWrap");
+  var tituloMoedas="🪙 "+formatarNumero(player.moedas)+" moedas";
+  if(elCoinWrap&&elCoinWrap._tituloHud!==tituloMoedas){
+    elCoinWrap._tituloHud=tituloMoedas;elCoinWrap.title=tituloMoedas;
+  }
   setTextoHud("potCount",formatarNumero(player.pocoes));
   setTextoHud("potManaCount",formatarNumero(player.pocoesMana));
   var armaEq=player.equipados?player.equipados.arma:null;
@@ -12165,6 +12326,7 @@ function atualizarHUD(forcar){
   if(zona!==zonaAtual){
     var primeira=zonaAtual==="";
     zonaAtual=zona;setTextoHud("zone",zona);
+    mostrarZonaTemporaria(); /* mínima: área some depois de alguns segundos */
     if(running&&!primeira){
       var cidVisitada=CIDADES[area.id];
       if(cidVisitada&&!cidadeLiberada(cidVisitada.id))
@@ -12951,9 +13113,12 @@ function renderOpcoes(body){
   var blocoHud=el("div","cfgBloco");
   blocoHud.appendChild(el("h4",null,"🧹 HUD — mínima ou completa"));
   blocoHud.appendChild(el("p","shopHint",
-    "HUD mínima (padrão): só o essencial na tela — nome, level, moedas, vida, mana, XP e área "+
-    "num painel compacto, minimapa menor e slots de ação menores. Mapa, Bolsa, Habilidades, "+
-    "Loja, Online, Menu e tela cheia ficam recolhidos atrás do botão ☰ Menu (o pontinho verde "+
+    "HUD mínima (padrão, ultra-limpa): só vida, mana e XP compactos, nome/level pequenos e "+
+    "moedas em número curto; a área aparece ao trocar de zona e some sozinha, o minimapa é "+
+    "bem pequeno (toque abre o mapa grande), os slots de ação são menores e sem rótulo, o "+
+    "log/chat mostra só a última mensagem e a rota da missão vira uma setinha discreta. "+
+    "Mapa, Bolsa, Habilidades, Loja, Online, Menu e tela cheia ficam recolhidos atrás do "+
+    "botão ☰ (o pontinho verde "+
     "e o selo de mensagens do chat aparecem nele); o zoom +/− aparece com o menu aberto e "+
     "continua aqui em Opções. HUD completa: menu, zoom e slots de arma/armadura sempre na tela, "+
     "como antes. A escolha vale na hora e fica salva neste navegador."));
