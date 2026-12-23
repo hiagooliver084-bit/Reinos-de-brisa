@@ -400,6 +400,8 @@ function validarConfig(c) {
       altura: Math.min(10000, Math.max(1, Math.round(Number(m.altura) || 1000))),
       origemX: Math.min(1000, Math.max(-1000, Math.round(Number(m.origemX) || 0))),
       origemY: Math.min(1000, Math.max(-1000, Math.round(Number(m.origemY) || 0))),
+      encaixeX: Math.min(1000, Math.max(-1000, Math.round(Number(m.encaixeX ?? m.origemX) || 0))),
+      encaixeY: Math.min(1000, Math.max(-1000, Math.round(Number(m.encaixeY ?? m.origemY) || 0))),
       importadoEm: sanitizeText(String(m.importadoEm || ''), 40),
       terreno: m.terreno, detalhe: m.detalhe, colisao: m.colisao, marcadores, areas };
   };
@@ -1520,6 +1522,61 @@ const server = http.createServer(async (req, res) => {
     const anterior = configPublicada && configPublicada.ajustes
       ? (configPublicada.ajustes.mapasTiledAnterior || {}) : {};
     return sendHttpJson(res, 200, { ok: true, mapasTiledAnterior: anterior });
+  }
+  // Andar atual inteiro (original + importado + pinturas) em RLE,
+  // para o editor colar um pedaço .tmx pequeno na posição escolhida
+  // sem apagar o resto do andar.
+  if (path === '/api/admin/mapa-atual' && req.method === 'GET') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
+    const mapa = url.searchParams.get('mapa') || 'superficie';
+    const base = carregarMapaBase()[mapa];
+    if (!base) return sendHttpJson(res, 404, { erro: 'mapa não encontrado no jogo.html' });
+    const terreno = new Uint8Array(1000000), detalhe = new Uint8Array(1000000),
+          colisao = new Uint8Array(1000000);
+    for (let i = 0; i < 1000000; i++) {
+      const cel = base.cats[base.celulas[i]] || [23, 0, 1];
+      terreno[i] = cel[0]; detalhe[i] = cel[1]; colisao[i] = cel[2];
+    }
+    const ajustesCfg = (configPublicada && configPublicada.ajustes) || {};
+    const decodificar = (b64, maximo) => {
+      try {
+        const bruto = Buffer.from(String(b64 || ''), 'base64');
+        const arr = new Uint8Array(1000000); let i = 0, pos = 0;
+        const ler = () => { let v = 0, d = 0, b;
+          do { if (i >= bruto.length || d > 28) throw 0;
+            b = bruto[i++]; v |= (b & 127) << d; d += 7; } while (b & 128);
+          return v >>> 0; };
+        while (pos < 1000000) { const qtd = ler(), v = ler();
+          if (!qtd || v > maximo) return null;
+          arr.fill(v, pos, Math.min(1000000, pos + qtd)); pos += qtd; }
+        return pos === 1000000 ? arr : null;
+      } catch (_) { return null; }
+    };
+    const importado = (ajustesCfg.mapasTiled || {})[mapa];
+    if (importado) {
+      const t = decodificar(importado.terreno, 112),
+            d = decodificar(importado.detalhe, 112),
+            c = decodificar(importado.colisao, 2);
+      if (t && d && c) { terreno.set(t); detalhe.set(d); colisao.set(c); }
+    }
+    for (const cel of (ajustesCfg.mapa || [])) {
+      if (!cel || cel.mapa !== mapa) continue;
+      const pos = cel.y * 1000 + cel.x;
+      if (pos < 0 || pos >= 1000000) continue;
+      terreno[pos] = cel.terreno; detalhe[pos] = cel.detalhe; colisao[pos] = cel.colisao;
+    }
+    const codificar = (arr) => {
+      const bytes = [];
+      const varint = (v) => { do { let b = v & 127; v >>>= 7; if (v) b |= 128; bytes.push(b); } while (v); };
+      let i = 0;
+      while (i < arr.length) { let j = i + 1;
+        while (j < arr.length && arr[j] === arr[i]) j++;
+        varint(j - i); varint(arr[i]); i = j; }
+      return Buffer.from(bytes).toString('base64');
+    };
+    return sendHttpJson(res, 200, { ok: true, mapa,
+      terreno: codificar(terreno), detalhe: codificar(detalhe),
+      colisao: codificar(colisao) });
   }
   if (path === '/api/admin/mapa-base' && req.method === 'GET') {
     if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });

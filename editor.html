@@ -444,17 +444,16 @@ async function lerMapaTiled(arquivos){
         altura:Math.round((parseFloat(o.getAttribute("height")||"0"))/th)});
     });
   });
-  // encaixa em 1000x1000: centraliza se menor, recorta o centro se maior
+  // Pedaço no tamanho dele: a posição de encaixe (X/Y) é escolhida
+  // na prévia e o pedaço é colado sobre o andar atual, sem apagar
+  // o que estiver fora da área importada.
   const ox=Math.floor((1000-w)/2), oy=Math.floor((1000-h)/2);
-  if(w!==1000||h!==1000)avisos.push("mapa "+w+"x"+h+" "+(w<1000||h<1000?"centralizado":"recortado no centro")+
-    " em 1000x1000 (deslocamento "+ox+", "+oy+"); fora dele fica bloqueado");
-  const terreno=new Uint8Array(1000000), detalhe=new Uint8Array(1000000),
-        colisao=new Uint8Array(1000000).fill(1);
+  const terreno=new Uint8Array(w*h), detalhe=new Uint8Array(w*h),
+        colisao=new Uint8Array(w*h).fill(1);
   const marcadores=[];let foraPaleta=0, detalheFora=0;
-  const dentro=(x,y)=>x>=0&&x<1000&&y>=0&&y<1000;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const dx=x+ox, dy=y+oy; if(!dentro(dx,dy))continue;
-    const p=dy*1000+dx, q=y*w+x;
+    const dx=x, dy=y;
+    const p=y*w+x, q=y*w+x;
     const gt=camadas.terreno[q]&0x1fffffff;
     if(gt>=1&&gt<=112)terreno[p]=gt; else if(gt>112)foraPaleta++;
     if(camadas.detalhe){
@@ -485,13 +484,93 @@ async function lerMapaTiled(arquivos){
   if(!camadas.colisao)avisos.push("sem camada Colisao: colisão deduzida do terreno (água/lava bloqueiam)");
   if(foraPaleta)avisos.push(foraPaleta+" blocos de terreno fora da paleta do jogo (código >112) viraram vazio");
   if(detalheFora)avisos.push(detalheFora+" detalhes fora da paleta do jogo (código >112) foram ignorados");
-  const areasAjustadas=areas.map(a=>({nome:a.nome,tipo:a.tipo,
-    x:Math.max(0,Math.min(1000,a.x+ox)),y:Math.max(0,Math.min(1000,a.y+oy)),
-    largura:a.largura,altura:a.altura})).slice(0,500);
+  const areasAjustadas=areas.slice(0,500);
   return {nome:tmx.name,largura:w,altura:h,origemX:ox,origemY:oy,
     camadas:nomesCamadas,avisos,terreno,detalhe,colisao,marcadores,
     areas:areasAjustadas,png,
     tilesets:sets.map(s=>s.nome+(s.imagem?" ("+s.imagem+")":""))};
+}
+function decodificarRleEditor(b64,maximo){
+  try{
+    const bruto=atob(b64),arr=new Uint8Array(1000000);let i=0,pos=0;
+    const ler=()=>{let v=0,d=0,b;do{if(i>=bruto.length||d>28)throw 0;
+      b=bruto.charCodeAt(i++);v|=(b&127)<<d;d+=7;}while(b&128);return v>>>0;};
+    while(pos<1000000){const qtd=ler(),v=ler();
+      if(!qtd||v>maximo)return null;
+      arr.fill(v,pos,Math.min(1000000,pos+qtd));pos+=qtd;}
+    return pos===1000000?arr:null;
+  }catch(e){return null;}
+}
+async function baseAtualTiled(andar){
+  // Andar como está hoje (original + importado + pinturas), para o
+  // pedaço colar por cima sem apagar o resto.
+  const existente=(ajustes.mapasTiled||{})[andar];
+  if(noServidor&&token){
+    try{
+      const r=await fetch("/api/admin/mapa-atual?mapa="+andar,
+        {headers:{"X-Admin-Token":token}});
+      if(r.ok){const d=await r.json();
+        const t=decodificarRleEditor(d.terreno,112),
+              dt=decodificarRleEditor(d.detalhe,112),
+              c=decodificarRleEditor(d.colisao,2);
+        if(t&&dt&&c)return {terreno:t,detalhe:dt,colisao:c,
+          marcadores:(existente&&existente.marcadores)||[],
+          areas:(existente&&existente.areas)||[]};
+      }
+    }catch(e){}
+  }
+  if(existente){
+    const t=decodificarRleEditor(existente.terreno,112),
+          dt=decodificarRleEditor(existente.detalhe,112),
+          c=decodificarRleEditor(existente.colisao,2);
+    if(t&&dt&&c)return {terreno:t,detalhe:dt,colisao:c,
+      marcadores:existente.marcadores||[],areas:existente.areas||[]};
+  }
+  return null;
+}
+function montarEncaixeTiled(){
+  const pv=tiledPrevia;if(!pv)return;
+  const r=pv.peca;
+  const minX=Math.min(0,1000-r.largura),maxX=Math.max(0,1000-r.largura);
+  const minY=Math.min(0,1000-r.altura),maxY=Math.max(0,1000-r.altura);
+  pv.x=Math.max(minX,Math.min(maxX,Math.round(pv.x)));
+  pv.y=Math.max(minY,Math.min(maxY,Math.round(pv.y)));
+  const base=pv.base;
+  const terreno=base?base.terreno.slice():new Uint8Array(1000000);
+  const detalhe=base?base.detalhe.slice():new Uint8Array(1000000);
+  const colisao=base?base.colisao.slice():new Uint8Array(1000000).fill(1);
+  for(let y=0;y<r.altura;y++)for(let x=0;x<r.largura;x++){
+    const dx=x+pv.x,dy=y+pv.y;
+    if(dx<0||dy<0||dx>=1000||dy>=1000)continue;
+    const p=dy*1000+dx,q=y*r.largura+x;
+    terreno[p]=r.terreno[q];detalhe[p]=r.detalhe[q];colisao[p]=r.colisao[q];
+  }
+  const dentroPeca=(x,y)=>x>=pv.x&&x<pv.x+r.largura&&y>=pv.y&&y<pv.y+r.altura;
+  const marcadores=(base?base.marcadores:[])
+    .filter(m=>!dentroPeca(m.x,m.y))
+    .concat(r.marcadores.map(m=>({x:m.x+pv.x,y:m.y+pv.y,gid:m.gid,nome:m.nome}))
+      .filter(m=>m.x>=0&&m.x<1000&&m.y>=0&&m.y<1000)).slice(0,5000);
+  const areas=(base?base.areas:[])
+    .filter(a=>!dentroPeca(a.x,a.y))
+    .concat(r.areas.map(a=>({nome:a.nome,tipo:a.tipo,
+      x:Math.max(0,Math.min(1000,a.x+pv.x)),y:Math.max(0,Math.min(1000,a.y+pv.y)),
+      largura:a.largura,altura:a.altura}))).slice(0,500);
+  pv.terrenoArr=terreno;pv.colisaoArr=colisao;
+  pv.mapa={nome:r.nome,largura:r.largura,altura:r.altura,
+    origemX:pv.x,origemY:pv.y,encaixeX:pv.x,encaixeY:pv.y,
+    importadoEm:new Date().toISOString(),
+    terreno:rleCodificarMapa(terreno),detalhe:rleCodificarMapa(detalhe),
+    colisao:rleCodificarMapa(colisao),marcadores,areas};
+  const ix=$("tiledEncaixeX"),iy=$("tiledEncaixeY");
+  if(ix)ix.value=pv.x;if(iy)iy.value=pv.y;
+  desenharPreviaTiled();
+  const pos=$("tiledEncaixeInfo");
+  if(pos)pos.innerHTML="Pedaço de <b>"+r.largura+"x"+r.altura+"</b> encaixado em "+
+    "<b>X "+pv.x+", Y "+pv.y+"</b> (canto superior esquerdo dele) no andar <b>"+
+    esc(nomeAndarEd(pv.andar))+"</b> — o retângulo amarelo na prévia. "+
+    "Fora do pedaço, o andar continua como está. "+
+    "Para juntar o próximo pedaço à direita, use X = "+(pv.x+r.largura)+
+    "; abaixo, Y = "+(pv.y+r.altura)+".";
 }
 function desenharPreviaTiled(){
   const cv=$("tiledPrevia");if(!cv||!tiledPrevia)return;
@@ -506,6 +585,11 @@ function desenharPreviaTiled(){
     const i=(y*500+x)*4;img.data[i]=c[0];img.data[i+1]=c[1];img.data[i+2]=c[2];img.data[i+3]=255;
   }
   ctx.putImageData(img,0,0);
+  if(tiledPrevia.peca){
+    ctx.strokeStyle="#ffd977";ctx.lineWidth=3;
+    ctx.strokeRect(tiledPrevia.x/2,tiledPrevia.y/2,
+      tiledPrevia.peca.largura/2,tiledPrevia.peca.altura/2);
+  }
 }
 function ligarImportarTiled(){
   const btn=$("tiledImportarBtn"), input=$("tiledArquivos");
@@ -524,19 +608,19 @@ function ligarImportarTiled(){
     $("tiledInfo").innerHTML="Lendo o mapa…";
     try{
       const r=await lerMapaTiled(input.files);
-      tiledPrevia={andar:mapaEd.mapa,terrenoArr:r.terreno,colisaoArr:r.colisao,
-        mapa:{nome:r.nome,largura:r.largura,altura:r.altura,origemX:r.origemX,origemY:r.origemY,
-          importadoEm:new Date().toISOString(),
-          terreno:rleCodificarMapa(r.terreno),detalhe:rleCodificarMapa(r.detalhe),
-          colisao:rleCodificarMapa(r.colisao),marcadores:r.marcadores,areas:r.areas}};
+      const base=await baseAtualTiled(mapaEd.mapa);
+      if(!base)r.avisos.push("não consegui ler o andar atual do servidor: "+
+        "fora do pedaço ficará vazio/bloqueado nesta importação");
+      tiledPrevia={andar:mapaEd.mapa,peca:r,base,x:r.origemX,y:r.origemY,
+        terrenoArr:null,colisaoArr:null,mapa:null};
       $("tiledPreviaCaixa").hidden=false;
-      desenharPreviaTiled();
+      montarEncaixeTiled();
       $("tiledInfo").innerHTML="<b>Prévia de "+esc(r.nome)+"</b> para <b>"+esc(nomeAndarEd(mapaEd.mapa))+
         "</b>: "+r.largura+"x"+r.altura+" blocos · camadas: "+esc(r.camadas.join(", "))+
         " · marcadores: "+r.marcadores.length+" · áreas: "+r.areas.length+
         (r.tilesets.length?"<br>Tilesets: "+esc(r.tilesets.join(", ")):"")+
         (r.avisos.length?"<br>⚠️ "+r.avisos.map(esc).join("<br>⚠️ "):"")+
-        "<br>Nada foi aplicado ainda — confira a prévia e aperte <b>Publicar mapa importado</b>.";
+        "<br>Escolha a <b>posição de encaixe</b> (X/Y em blocos, ou os atalhos) e confira o retângulo amarelo na prévia. Nada foi aplicado ainda — aperte <b>Publicar mapa importado</b> quando estiver no lugar.";
       status("<b>Mapa do Tiled lido.</b> Confira a prévia na aba Mapa antes de publicar.");
     }catch(err){
       tiledPrevia=null;$("tiledPreviaCaixa").hidden=true;
@@ -545,6 +629,17 @@ function ligarImportarTiled(){
       status("<b>Importação do Tiled falhou:</b> "+esc(err.message)+" Mapa atual intacto.");
     }finally{input.value="";}
   });
+  const mudarEncaixe=()=>{if(!tiledPrevia)return;
+    tiledPrevia.x=Number($("tiledEncaixeX").value)||0;
+    tiledPrevia.y=Number($("tiledEncaixeY").value)||0;
+    montarEncaixeTiled();};
+  $("tiledEncaixeX").addEventListener("change",mudarEncaixe);
+  $("tiledEncaixeY").addEventListener("change",mudarEncaixe);
+  $("tiledEncaixeCanto").addEventListener("click",()=>{if(!tiledPrevia)return;
+    tiledPrevia.x=0;tiledPrevia.y=0;montarEncaixeTiled();});
+  $("tiledEncaixeCentro").addEventListener("click",()=>{if(!tiledPrevia)return;
+    tiledPrevia.x=tiledPrevia.peca.origemX;tiledPrevia.y=tiledPrevia.peca.origemY;
+    montarEncaixeTiled();});
   $("tiledPublicar").addEventListener("click",()=>{
     if(!tiledPrevia)return;
     if(!ajustes.mapasTiled)ajustes.mapasTiled={};
@@ -600,7 +695,7 @@ function renderMapa(){
     <p class="ajuda"><b>Andar:</b> toque em Superfície ou Subsolo -1 a -4. <b>Mover o mapa:</b> aperte <b>✋ Mover</b> e arraste o quadro (no PC também vale botão direito, botão do meio ou segurar Espaço; no celular, dois dedos arrastam em qualquer modo). <b>Pintar:</b> aperte <b>🖌️ Pintar</b>, escolha o bloco na biblioteca das suas sprites e toque/arraste. Zoom nos botões −/+ ou na rodinha do mouse. X/Y em blocos, 0–999; nascimento da Praia: 295, 800. Camadas: <b>Terreno</b> (chão), <b>Detalhe</b> (árvore/pedra por cima; 0 = apagar detalhe) e <b>Colisão</b> (0 livre, 1 bloqueado, 2 água/lava). Depois aperte <b>Publicar no servidor</b> — quem estiver jogando vê ao vivo; quem abrir depois já entra com o mapa novo. <b>Desfazer</b> volta a última pincelada; apagar uma pintura = pintar de volta o bloco original ou usar “Limpar pinturas deste andar”.</p>
     <div style="border:2px dashed #7a5c2e;border-radius:8px;padding:10px;margin:10px 0">
       <b>📥 Importar mapa do Tiled (.tmx)</b>
-      <p class="ajuda" style="margin:6px 0">Desenhe no <b>NotTiled</b> ou <b>Resprite</b> no Android (ou Tiled no PC) e publique sozinho: escolha o andar acima, selecione o arquivo <b>.tmx</b> (pode selecionar junto os <b>.tsx</b> e o <b>PNG</b> do tileset), confira a prévia e aperte <b>Publicar mapa importado</b>. Camadas reconhecidas: <b>Terreno, Detalhes, Colisao, Marcadores</b> e objetos <b>Areas</b>. Tamanho ideal 1000x1000; menor é centralizado e maior é recortado no centro, com aviso na prévia. Arquivo inválido não apaga o mapa atual.</p>
+      <p class="ajuda" style="margin:6px 0">Desenhe no <b>NotTiled</b> ou <b>Resprite</b> no Android (ou Tiled no PC) e publique sozinho: escolha o andar acima, selecione o arquivo <b>.tmx</b> (pode selecionar junto os <b>.tsx</b> e o <b>PNG</b> do tileset), confira a prévia e aperte <b>Publicar mapa importado</b>. Camadas reconhecidas: <b>Terreno, Detalhes, Colisao, Marcadores</b> e objetos <b>Areas</b>. Pode desenhar <b>mapas pequenos e juntar lado a lado</b>: na prévia você escolhe a <b>posição de encaixe X/Y</b> do pedaço no andar (atalhos canto superior esquerdo e centro) e o resto do andar <b>não é apagado</b>. Arquivo inválido não apaga o mapa atual.</p>
       <p class="ajuda" id="tiledAtual"></p>
       <div class="controles">
         <label class="btnArquivo" for="tiledArquivos" id="tiledImportarBtn">📥 Importar mapa do Tiled (.tmx)</label>
@@ -610,6 +705,13 @@ function renderMapa(){
       </div>
       <div id="tiledPreviaCaixa" hidden>
         <canvas id="tiledPrevia" width="500" height="500" style="width:min(500px,100%);aspect-ratio:1;border:2px solid #57432a;background:#0d0f0a"></canvas>
+        <div class="controles">
+          <label class="campo">Encaixe X (blocos)<input id="tiledEncaixeX" type="number" min="-1000" max="1000" value="0"></label>
+          <label class="campo">Encaixe Y (blocos)<input id="tiledEncaixeY" type="number" min="-1000" max="1000" value="0"></label>
+          <button type="button" id="tiledEncaixeCanto">↖ Canto superior esquerdo</button>
+          <button type="button" id="tiledEncaixeCentro">◎ Centro</button>
+        </div>
+        <p class="ajuda" id="tiledEncaixeInfo"></p>
         <div class="controles"><button type="button" id="tiledPublicar" class="primario">💾 Publicar mapa importado</button></div>
       </div>
       <p class="ajuda" id="tiledInfo"></p>
