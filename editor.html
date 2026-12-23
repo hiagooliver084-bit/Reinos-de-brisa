@@ -653,10 +653,13 @@ function montarEncaixeTiled(){
   const minY=Math.min(0,1000-r.altura),maxY=Math.max(0,1000-r.altura);
   pv.x=Math.max(minX,Math.min(maxX,Math.round(pv.x)));
   pv.y=Math.max(minY,Math.min(maxY,Math.round(pv.y)));
-  const base=pv.base;
-  const terreno=base?base.terreno.slice():new Uint8Array(1000000);
+  const substituir=pv.modo!=="colar";
+  const base=substituir?null:pv.base;
+  // Substituir: fora do mapa novo vira água bloqueada (ilha), nada do
+  // andar antigo sobra. Colar: mantém o andar atual fora do pedaço.
+  const terreno=base?base.terreno.slice():new Uint8Array(1000000).fill(18);
   const detalhe=base?base.detalhe.slice():new Uint8Array(1000000);
-  const colisao=base?base.colisao.slice():new Uint8Array(1000000).fill(1);
+  const colisao=base?base.colisao.slice():new Uint8Array(1000000).fill(2);
   for(let y=0;y<r.altura;y++)for(let x=0;x<r.largura;x++){
     const dx=x+pv.x,dy=y+pv.y;
     if(dx<0||dy<0||dx>=1000||dy>=1000)continue;
@@ -674,7 +677,7 @@ function montarEncaixeTiled(){
       x:Math.max(0,Math.min(1000,a.x+pv.x)),y:Math.max(0,Math.min(1000,a.y+pv.y)),
       largura:a.largura,altura:a.altura}))).slice(0,500);
   pv.terrenoArr=terreno;pv.colisaoArr=colisao;
-  pv.mapa={nome:r.nome,largura:r.largura,altura:r.altura,
+  pv.mapa={nome:r.nome,largura:r.largura,altura:r.altura,modo:substituir?"substituir":"colar",
     origemX:pv.x,origemY:pv.y,encaixeX:pv.x,encaixeY:pv.y,
     importadoEm:new Date().toISOString(),
     terreno:rleCodificarMapa(terreno),detalhe:rleCodificarMapa(detalhe),
@@ -683,12 +686,16 @@ function montarEncaixeTiled(){
   if(ix)ix.value=pv.x;if(iy)iy.value=pv.y;
   desenharPreviaTiled();
   const pos=$("tiledEncaixeInfo");
-  if(pos)pos.innerHTML="Pedaço de <b>"+r.largura+"x"+r.altura+"</b> encaixado em "+
-    "<b>X "+pv.x+", Y "+pv.y+"</b> (canto superior esquerdo dele) no andar <b>"+
-    esc(nomeAndarEd(pv.andar))+"</b> — o retângulo amarelo na prévia. "+
-    "Fora do pedaço, o andar continua como está. "+
-    "Para juntar o próximo pedaço à direita, use X = "+(pv.x+r.largura)+
-    "; abaixo, Y = "+(pv.y+r.altura)+".";
+  if(pos)pos.innerHTML=substituir
+    ?"Modo <b>Substituir o andar inteiro</b>: mapa de <b>"+r.largura+"x"+r.altura+
+     "</b> em <b>X "+pv.x+", Y "+pv.y+"</b> no andar <b>"+esc(nomeAndarEd(pv.andar))+
+     "</b> — retângulo amarelo. <b>Todo o mapa antigo desse andar sai</b> "+
+     "(inclusive pinturas); fora do mapa novo fica <b>água bloqueada</b>, como na prévia."
+    :"Modo <b>Colar pedaço</b>: <b>"+r.largura+"x"+r.altura+"</b> encaixado em "+
+     "<b>X "+pv.x+", Y "+pv.y+"</b> no andar <b>"+esc(nomeAndarEd(pv.andar))+
+     "</b> — o retângulo amarelo na prévia. Fora do pedaço, o andar continua como está. "+
+     "Para juntar o próximo pedaço à direita, use X = "+(pv.x+r.largura)+
+     "; abaixo, Y = "+(pv.y+r.altura)+".";
 }
 function desenharPreviaTiled(){
   const cv=$("tiledPrevia");if(!cv||!tiledPrevia)return;
@@ -729,7 +736,7 @@ function ligarImportarTiled(){
       const base=await baseAtualTiled(mapaEd.mapa);
       if(!base)r.avisos.push("não consegui ler o andar atual do servidor: "+
         "fora do pedaço ficará vazio/bloqueado nesta importação");
-      tiledPrevia={andar:mapaEd.mapa,peca:r,base,x:r.origemX,y:r.origemY,
+      tiledPrevia={andar:mapaEd.mapa,peca:r,base,modo:"substituir",x:r.origemX,y:r.origemY,
         terrenoArr:null,colisaoArr:null,mapa:null};
       $("tiledPreviaCaixa").hidden=false;
       montarEncaixeTiled();
@@ -738,7 +745,7 @@ function ligarImportarTiled(){
         " · marcadores: "+r.marcadores.length+" · áreas: "+r.areas.length+
         (r.tilesets.length?"<br>Tilesets: "+esc(r.tilesets.join(", ")):"")+
         (r.avisos.length?"<br>⚠️ "+r.avisos.map(esc).join("<br>⚠️ "):"")+
-        "<br>Escolha a <b>posição de encaixe</b> (X/Y em blocos, ou os atalhos) e confira o retângulo amarelo na prévia. Nada foi aplicado ainda — aperte <b>Publicar mapa importado</b> quando estiver no lugar.";
+        "<br>Modo <b>Substituir o andar inteiro</b> já vem escolhido: o mapa antigo desse andar sai todo. Se quiser só colar por cima, troque para <b>Colar pedaço</b>. Confira o retângulo amarelo — nada foi aplicado ainda; aperte <b>Publicar mapa importado</b> quando estiver no lugar.";
       status("<b>Mapa do Tiled lido.</b> Confira a prévia na aba Mapa antes de publicar.");
     }catch(err){
       tiledPrevia=null;$("tiledPreviaCaixa").hidden=true;
@@ -751,6 +758,9 @@ function ligarImportarTiled(){
     tiledPrevia.x=Number($("tiledEncaixeX").value)||0;
     tiledPrevia.y=Number($("tiledEncaixeY").value)||0;
     montarEncaixeTiled();};
+  document.querySelectorAll('input[name="tiledModo"]').forEach(rd=>
+    rd.addEventListener("change",()=>{if(!tiledPrevia)return;
+      tiledPrevia.modo=rd.value;montarEncaixeTiled();}));
   $("tiledEncaixeX").addEventListener("change",mudarEncaixe);
   $("tiledEncaixeY").addEventListener("change",mudarEncaixe);
   $("tiledEncaixeCanto").addEventListener("click",()=>{if(!tiledPrevia)return;
@@ -763,11 +773,16 @@ function ligarImportarTiled(){
     if(!ajustes.mapasTiled)ajustes.mapasTiled={};
     if(!ajustes.mapasTiledAnterior)ajustes.mapasTiledAnterior={};
     const andar=tiledPrevia.andar;
+    const pinturasAnt=(ajustes.mapa||[]).filter(c=>c.mapa===andar);
     ajustes.mapasTiledAnterior[andar]=ajustes.mapasTiled[andar]
-      ?clone(ajustes.mapasTiled[andar]):"original";
+      ?Object.assign(clone(ajustes.mapasTiled[andar]),{pinturasAnterior:clone(pinturasAnt)})
+      :{original:true,pinturasAnterior:clone(pinturasAnt)};
+    if(tiledPrevia.modo!=="colar")
+      ajustes.mapa=(ajustes.mapa||[]).filter(c=>c.mapa!==andar);
     ajustes.mapasTiled[andar]=clone(tiledPrevia.mapa);
     marcarRascunho();atual();
     status("<b>Mapa importado pronto para publicar</b> em "+esc(nomeAndarEd(andar))+
+      (tiledPrevia.modo!=="colar"?" substituindo o andar inteiro":" colado no encaixe")+
       ". Publicando no servidor…");
     $("publicar").click();
   });
@@ -776,9 +791,14 @@ function ligarImportarTiled(){
     const ant=(ajustes.mapasTiledAnterior||{})[andar];
     if(!ant)return;
     if(!ajustes.mapasTiled)ajustes.mapasTiled={};
-    const atualMapa=ajustes.mapasTiled[andar]?clone(ajustes.mapasTiled[andar]):"original";
-    if(ant==="original")delete ajustes.mapasTiled[andar];
-    else ajustes.mapasTiled[andar]=clone(ant);
+    const pinturasAtuais=(ajustes.mapa||[]).filter(c=>c.mapa===andar);
+    const atualMapa=ajustes.mapasTiled[andar]
+      ?Object.assign(clone(ajustes.mapasTiled[andar]),{pinturasAnterior:clone(pinturasAtuais)})
+      :{original:true,pinturasAnterior:clone(pinturasAtuais)};
+    if(ant==="original"||ant.original)delete ajustes.mapasTiled[andar];
+    else{const m=clone(ant);delete m.pinturasAnterior;ajustes.mapasTiled[andar]=m;}
+    if(Array.isArray(ant.pinturasAnterior))
+      ajustes.mapa=(ajustes.mapa||[]).filter(c=>c.mapa!==andar).concat(clone(ant.pinturasAnterior));
     ajustes.mapasTiledAnterior[andar]=atualMapa;
     marcarRascunho();atual();
     status("<b>Importação desfeita</b> em "+esc(nomeAndarEd(andar))+". Publicando no servidor…");
@@ -813,7 +833,7 @@ function renderMapa(){
     <p class="ajuda"><b>Andar:</b> toque em Superfície ou Subsolo -1 a -4. <b>Mover o mapa:</b> aperte <b>✋ Mover</b> e arraste o quadro (no PC também vale botão direito, botão do meio ou segurar Espaço; no celular, dois dedos arrastam em qualquer modo). <b>Pintar:</b> aperte <b>🖌️ Pintar</b>, escolha o bloco na biblioteca das suas sprites e toque/arraste. Zoom nos botões −/+ ou na rodinha do mouse. X/Y em blocos, 0–999; nascimento da Praia: 295, 800. Camadas: <b>Terreno</b> (chão), <b>Detalhe</b> (árvore/pedra por cima; 0 = apagar detalhe) e <b>Colisão</b> (0 livre, 1 bloqueado, 2 água/lava). Depois aperte <b>Publicar no servidor</b> — quem estiver jogando vê ao vivo; quem abrir depois já entra com o mapa novo. <b>Desfazer</b> volta a última pincelada; apagar uma pintura = pintar de volta o bloco original ou usar “Limpar pinturas deste andar”.</p>
     <div style="border:2px dashed #7a5c2e;border-radius:8px;padding:10px;margin:10px 0">
       <b>📥 Importar mapa do Tiled (.zip do Resprite ou .tmx)</b>
-      <p class="ajuda" style="margin:6px 0">Desenhe no <b>NotTiled</b> ou <b>Resprite</b> no Android (ou Tiled no PC) e publique sozinho: escolha o andar acima, selecione o <b>ZIP que o Resprite exporta</b> direto, sem extrair (ou o arquivo <b>.tmx</b>, podendo selecionar junto os <b>.tsx</b> e o <b>PNG</b> do tileset), confira a prévia e aperte <b>Publicar mapa importado</b>. Camadas reconhecidas: <b>Terreno, Detalhes, Colisao, Marcadores</b> e objetos <b>Areas</b>. Pode desenhar <b>mapas pequenos e juntar lado a lado</b>: na prévia você escolhe a <b>posição de encaixe X/Y</b> do pedaço no andar (atalhos canto superior esquerdo e centro) e o resto do andar <b>não é apagado</b>. Arquivo inválido não apaga o mapa atual.</p>
+      <p class="ajuda" style="margin:6px 0">Desenhe no <b>NotTiled</b> ou <b>Resprite</b> no Android (ou Tiled no PC) e publique sozinho: escolha o andar acima, selecione o <b>ZIP que o Resprite exporta</b> direto, sem extrair (ou o arquivo <b>.tmx</b>, podendo selecionar junto os <b>.tsx</b> e o <b>PNG</b> do tileset), confira a prévia e aperte <b>Publicar mapa importado</b>. Camadas reconhecidas: <b>Terreno, Detalhes, Colisao, Marcadores</b> e objetos <b>Areas</b>. Ao publicar, o padrão é <b>Substituir o andar inteiro</b>: o mapa novo entra e <b>todo o antigo desse andar sai</b> (fora dele fica água bloqueada). Se quiser desenhar <b>mapas pequenos e juntar lado a lado</b>, troque na prévia para <b>Colar pedaço no encaixe X/Y</b> e o resto do andar <b>não é apagado</b>. Arquivo inválido não apaga o mapa atual.</p>
       <p class="ajuda" id="tiledAtual"></p>
       <div class="controles">
         <label class="btnArquivo" for="tiledArquivos" id="tiledImportarBtn">📥 Importar mapa do Tiled (.zip ou .tmx)</label>
@@ -823,6 +843,10 @@ function renderMapa(){
       </div>
       <div id="tiledPreviaCaixa" hidden>
         <canvas id="tiledPrevia" width="500" height="500" style="width:min(500px,100%);aspect-ratio:1;border:2px solid #57432a;background:#0d0f0a"></canvas>
+        <div class="controles" role="radiogroup" aria-label="Modo de importação">
+          <label class="campo"><input type="radio" name="tiledModo" value="substituir" checked> 🔁 Substituir o andar inteiro</label>
+          <label class="campo"><input type="radio" name="tiledModo" value="colar"> 🧩 Colar pedaço no encaixe X/Y</label>
+        </div>
         <div class="controles">
           <label class="campo">Encaixe X (blocos)<input id="tiledEncaixeX" type="number" min="-1000" max="1000" value="0"></label>
           <label class="campo">Encaixe Y (blocos)<input id="tiledEncaixeY" type="number" min="-1000" max="1000" value="0"></label>

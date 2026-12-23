@@ -377,7 +377,16 @@ function validarConfig(c) {
       return pos === 1000000 && i === bruto.length;
     } catch (_) { return false; }
   };
-  const limparMapaTiled = (m) => {
+  const limparPinturas = (lista) => (Array.isArray(lista) ? lista : []).slice(0, 60000).map((c) => {
+    if (!c || typeof c !== 'object') return null;
+    const x = Math.round(Number(c.x)), y = Math.round(Number(c.y));
+    if (!(x >= 0 && x < 1000 && y >= 0 && y < 1000)) return null;
+    return { mapa: ['superficie','andar1','andar2','andar3','andar4'].includes(c.mapa) ? c.mapa : 'superficie',
+      x, y, terreno: Math.min(112, Math.max(0, Math.round(Number(c.terreno) || 0))),
+      detalhe: Math.min(112, Math.max(0, Math.round(Number(c.detalhe) || 0))),
+      colisao: Math.min(2, Math.max(0, Math.round(Number(c.colisao) || 0))) };
+  }).filter(Boolean);
+  const limparMapaTiled = (m, comPinturas) => {
     if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
     if (!rleMapaOk(m.terreno, 112) || !rleMapaOk(m.detalhe, 112) || !rleMapaOk(m.colisao, 2)) return null;
     const marcadores = (Array.isArray(m.marcadores) ? m.marcadores : []).slice(0, 5000).map((o) => {
@@ -402,6 +411,8 @@ function validarConfig(c) {
       origemY: Math.min(1000, Math.max(-1000, Math.round(Number(m.origemY) || 0))),
       encaixeX: Math.min(1000, Math.max(-1000, Math.round(Number(m.encaixeX ?? m.origemX) || 0))),
       encaixeY: Math.min(1000, Math.max(-1000, Math.round(Number(m.encaixeY ?? m.origemY) || 0))),
+      modo: m.modo === 'colar' ? 'colar' : 'substituir',
+      ...(comPinturas ? { pinturasAnterior: limparPinturas(m.pinturasAnterior) } : {}),
       importadoEm: sanitizeText(String(m.importadoEm || ''), 40),
       terreno: m.terreno, detalhe: m.detalhe, colisao: m.colisao, marcadores, areas };
   };
@@ -426,7 +437,12 @@ function validarConfig(c) {
       const v = a.mapasTiledAnterior[id];
       if (v == null) continue;
       if (v === 'original') { mapasTiledAnteriorLimpos[id] = 'original'; continue; }
-      const m = limparMapaTiled(v);
+      if (v && v.original) {
+        mapasTiledAnteriorLimpos[id] = { original: true,
+          pinturasAnterior: limparPinturas(v.pinturasAnterior) };
+        continue;
+      }
+      const m = limparMapaTiled(v, true);
       if (!m) return null;
       mapasTiledAnteriorLimpos[id] = m;
     }
