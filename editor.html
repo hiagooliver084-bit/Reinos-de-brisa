@@ -61,6 +61,30 @@ canvas#miniMapa{width:min(640px,100%);aspect-ratio:1;background:#0d0f0a;border:2
 .tokenLinha input{min-width:min(320px,100%)}
 .vazio{padding:22px 4px;color:var(--suave);font-weight:800;line-height:1.5}
 .rodape{max-width:1440px;margin:0 auto;padding:0 16px 28px;color:var(--suave);line-height:1.55;font-weight:650}
+.hudPrevWrap{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin:12px 0}
+.hudPrev{position:relative;overflow:hidden;border:3px solid var(--linha);border-radius:14px;background:linear-gradient(180deg,#e7d29a,#dcc084 55%,#cdb271);color:#fff7e0;flex:none}
+.hudPrev.pe{width:215px;height:385px}
+.hudPrev.deitado{width:385px;height:215px;max-width:100%}
+.hudPrev .chao{position:absolute;inset:0;background:radial-gradient(circle at 30% 70%,rgba(120,160,70,.5) 0 26px,transparent 27px),radial-gradient(circle at 78% 32%,rgba(120,160,70,.45) 0 20px,transparent 21px),radial-gradient(circle at 60% 85%,rgba(90,140,60,.4) 0 16px,transparent 17px)}
+.hudPrev .boneco{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);font-size:34px;filter:drop-shadow(2px 3px 0 rgba(0,0,0,.35))}
+.hudPrev .pvStats{position:absolute;top:6px;padding:4px 6px;border:1px solid #57432a;border-radius:4px;font-family:monospace}
+.hudPrev .pvNome{font-size:12px;color:#b8f59a;font-weight:900;white-space:nowrap;overflow:hidden}
+.hudPrev .pvBar{height:8px;border:1px solid #000;margin-top:2px;position:relative}
+.hudPrev .pvBar i{display:block;height:100%}
+.hudPrev .pvBar span{position:absolute;inset:0;display:grid;place-items:center;font-size:8px;text-shadow:1px 1px 0 #000}
+.hudPrev .pvArea{font-size:9px;color:#ffd977;font-weight:800;margin-top:2px;white-space:nowrap;overflow:hidden}
+.hudPrev .pvMenu{position:absolute;top:6px;right:6px;width:34px;height:34px;display:grid;place-items:center;border:1px solid #57432a;border-radius:4px;font-size:17px}
+.hudPrev .pvMini{position:absolute;top:46px;right:6px;border:1px solid #57432a;border-radius:3px;background:linear-gradient(135deg,#7fae56,#4c7a3a 60%,#2e5d8a);display:grid;place-items:center;font-size:11px}
+.hudPrev .pvLog{position:absolute;left:6px;bottom:64px;max-width:72%;background:rgba(8,8,6,.5);color:#ffe9a8;font-size:10px;font-weight:800;padding:2px 6px;border-left:2px solid rgba(255,217,119,.65);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hudPrev .pvSlots{position:absolute;left:6px;bottom:6px;display:flex;gap:4px}
+.hudPrev .pvSlotsR{position:absolute;right:6px;bottom:6px;display:flex;gap:4px}
+.hudPrev .pvSlot{border:2px solid #6b5636;background:rgba(18,13,9,.92);display:grid;place-items:center;border-radius:3px}
+.hudPrevLbl{font-weight:900;color:var(--suave);margin:0 0 6px}
+.hudCtl{display:grid;grid-template-columns:minmax(170px,240px) minmax(0,1fr) 74px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid rgba(216,178,90,.22)}
+.hudCtl label{font-weight:850;color:var(--texto)}
+.hudCtl output{font-weight:900;color:var(--ouro);text-align:right}
+.hudCtl input[type=range]{width:100%;min-height:36px;accent-color:#7ed957}
+.hudChecks{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:2px 14px}
 @media(max-width:980px){.layout{grid-template-columns:1fr}nav{position:static;flex-direction:row;flex-wrap:wrap}nav button{flex:1 1 150px}.duasColunas,.gradeChefe{grid-template-columns:1fr}.linha.preco,.linha.spawn,.dropLinha{grid-template-columns:1fr 1fr}.linha.preco .nomeBox,.linha.spawn .nomeBox,.dropLinha .nomeBox{grid-column:1/-1}}
 @media(max-width:560px){.layout{padding:10px}header{padding:10px}.painel{padding:12px}.linha.preco,.linha.spawn,.dropLinha{grid-template-columns:1fr}input[type=number]{width:100%}.acoes button,.btnArquivo{flex:1 1 150px;text-align:center}}
 </style>
@@ -104,6 +128,7 @@ canvas#miniMapa{width:min(640px,100%);aspect-ratio:1;background:#0d0f0a;border:2
     <button type="button" data-aba="monstros">👹 Monstros<small>Criar/editar vida, ataque, defesa…</small></button>
     <button type="button" data-aba="itens">🎒 Itens<small>Criar/editar itens e atributos</small></button>
     <button type="button" data-aba="sprites">🖼️ Sprites<small>Enviar PNG e trocar imagens</small></button>
+    <button type="button" data-aba="hud">🎛️ HUD<small>Tamanho, posição e o que aparece na tela</small></button>
   </nav>
   <main id="conteudo" aria-live="polite"></main>
 </div>
@@ -136,6 +161,7 @@ function normalizarAjustes(a){
     monstros:a.monstros||{},itens:a.itens||{},
     itensNovos:Array.isArray(a.itensNovos)?a.itensNovos:[],
     mapa:Array.isArray(a.mapa)?a.mapa:[],sprites:a.sprites||{},
+    hud:(a.hud&&typeof a.hud==="object"&&!Array.isArray(a.hud))?a.hud:null,
     bibliotecaSprites:(a.bibliotecaSprites&&typeof a.bibliotecaSprites==='object')?a.bibliotecaSprites:{folhas:[],recortes:[]}};
 }
 function catalogo(){return projeto.catalogo||{itens:[],monstros:[],mapas:[],areas:[],cidades:[],npcs:[]};}
@@ -1019,6 +1045,158 @@ function renderSprites(){
   ligarFolha();
 }
 
+/* ---------- HUD (tamanho, posição, o que aparece) ---------- */
+const HUD_PADRAO={escala:100,painelPos:"esquerda",painelLargura:198,
+  mostrarNome:true,mostrarLevel:true,mostrarMoedas:true,mostrarArea:true,
+  mostrarMinimapa:true,mostrarLog:true,mostrarSlots:true,
+  minimapaTam:64,slotsTam:100,opacidade:78,areaSeg:4.5,logSeg:3.8,fonteNum:100};
+function hudAtual(){
+  if(!ajustes.hud||typeof ajustes.hud!=="object")ajustes.hud=clone(HUD_PADRAO);
+  for(const k of Object.keys(HUD_PADRAO))
+    if(ajustes.hud[k]==null)ajustes.hud[k]=HUD_PADRAO[k];
+  return ajustes.hud;
+}
+function previaHudHtml(classe){
+  return `<div><p class="hudPrevLbl">${classe==="pe"?"📱 Celular em pé":"📱 Celular deitado / PC"}</p>
+  <div class="hudPrev ${classe}" data-previa="${classe}"><div class="chao"></div>
+    <div class="boneco">🛡️</div>
+    <div class="pvStats" data-pv="stats">
+      <div class="pvNome"><span data-pv="nome">👑 Oliver</span> <span data-pv="level" style="color:#ffd977">Lv. 25</span> <span data-pv="moedas" style="color:#ffd977">🪙 12,5k</span></div>
+      <div class="pvBar"><i style="width:82%;background:#d92c1e"></i><span data-pv="num">820/1.000</span></div>
+      <div class="pvBar"><i style="width:64%;background:#2456c9"></i><span data-pv="num2">320/500</span></div>
+      <div class="pvArea" data-pv="area">Praia dos Novatos</div>
+    </div>
+    <div class="pvMenu" data-pv="menu">☰</div>
+    <div class="pvMini" data-pv="mini">📍</div>
+    <div class="pvLog" data-pv="log">Você pegou 35 moedas.</div>
+    <div class="pvSlots" data-pv="slots"><div class="pvSlot">🌀</div><div class="pvSlot">🧪</div><div class="pvSlot">🔵</div></div>
+    <div class="pvSlotsR" data-pv="slotsR"><div class="pvSlot">⚔️</div></div>
+  </div></div>`;
+}
+function atualizarPreviaHud(){
+  const h=hudAtual(), esc=h.escala/100;
+  document.querySelectorAll("[data-previa]").forEach(prev=>{
+    const deitado=prev.dataset.previa==="deitado";
+    const f=(deitado?0.78:0.62)*esc;
+    const q=n=>prev.querySelector(`[data-pv="${n}"]`);
+    const stats=q("stats");
+    stats.style.width=(h.painelLargura*f)+"px";
+    stats.style.background=`rgba(16,12,8,${h.opacidade/100})`;
+    stats.style.left=h.painelPos==="esquerda"?"6px":h.painelPos==="centro"?"50%":"auto";
+    stats.style.right=h.painelPos==="direita"?"6px":"auto";
+    stats.style.transform=h.painelPos==="centro"?"translateX(-50%)":"none";
+    q("menu").style.left=h.painelPos==="direita"?"6px":"auto";
+    q("menu").style.right=h.painelPos==="direita"?"auto":"6px";
+    q("menu").style.background=`rgba(16,12,8,${h.opacidade/100})`;
+    q("nome").style.display=h.mostrarNome?"":"none";
+    q("level").style.display=h.mostrarLevel?"":"none";
+    q("moedas").style.display=h.mostrarMoedas?"":"none";
+    q("area").style.display=h.mostrarArea?"":"none";
+    const mini=q("mini");
+    mini.style.display=h.mostrarMinimapa?"grid":"none";
+    mini.style.width=(h.minimapaTam*f)+"px";
+    mini.style.height=(h.minimapaTam*0.66*f)+"px";
+    mini.style.opacity=h.opacidade/100;
+    q("log").style.display=h.mostrarLog?"":"none";
+    const tamSlot=46*f*h.slotsTam/100;
+    [q("slots"),q("slotsR")].forEach(box=>{
+      box.style.display=h.mostrarSlots?"flex":"none";
+      box.querySelectorAll(".pvSlot").forEach(sl=>{
+        sl.style.width=tamSlot+"px";sl.style.height=tamSlot+"px";
+        sl.style.fontSize=(tamSlot*0.5)+"px";});
+    });
+    q("num").style.fontSize=(8*h.fonteNum/100)+"px";
+    q("num2").style.fontSize=(8*h.fonteNum/100)+"px";
+  });
+}
+function renderHud(){
+  const h=hudAtual();
+  const slider=(campo,rotulo,min,max,passo,sufixo)=>`
+    <div class="hudCtl"><label for="hud-${campo}">${rotulo}</label>
+      <input type="range" id="hud-${campo}" data-hud="${campo}" min="${min}" max="${max}" step="${passo}" value="${h[campo]}">
+      <output id="hud-out-${campo}">${h[campo]}${sufixo}</output></div>`;
+  const check=(campo,rotulo)=>`
+    <label class="check"><input type="checkbox" data-hud-check="${campo}" ${h[campo]?"checked":""}> ${rotulo}</label>`;
+  $("conteudo").innerHTML=`<section class="painel">
+    <h2>🎛️ HUD — a tela do jogo</h2>
+    <p class="ajuda">Mexa nos controles e veja a <b>prévia ao vivo</b> (celular em pé e deitado). Depois aperte <b>Publicar HUD agora</b>: vale para todos os jogadores na hora, sem baixar jogo novo. Cada jogador continua podendo escolher HUD mínima ou completa e o tamanho dele em Opções — isto aqui ajusta por cima. <b>Restaurar padrão da HUD</b> volta ao desenho original.</p>
+    <div class="controles">
+      <button type="button" data-hud-preset="ultra">🧹 Ultra-limpa</button>
+      <button type="button" data-hud-preset="equilibrada">⚖️ Equilibrada</button>
+      <button type="button" data-hud-preset="grande">🔎 Grande e legível</button>
+      <button type="button" id="hudPublicar" class="primario">💾 Publicar HUD agora</button>
+      <button type="button" id="hudRestaurar" class="perigo">↩ Restaurar padrão da HUD</button>
+    </div>
+    <div class="hudPrevWrap">${previaHudHtml("pe")}${previaHudHtml("deitado")}</div>
+    <h3>Tamanhos</h3>
+    ${slider("escala","Tamanho geral da HUD",50,150,5,"%")}
+    ${slider("painelLargura","Largura do painel vida/mana",130,340,2,"px")}
+    ${slider("minimapaTam","Tamanho do minimapa",40,180,2,"px")}
+    ${slider("slotsTam","Tamanho dos slots (botões)",50,150,5,"%")}
+    ${slider("fonteNum","Fonte dos números (vida/mana/moedas)",60,180,5,"%")}
+    ${slider("opacidade","Opacidade dos painéis",20,100,2,"%")}
+    <h3>Posição do painel vida/mana</h3>
+    <div class="controles">
+      <label class="campo">Posição<select id="hud-painelPos">
+        <option value="esquerda" ${h.painelPos==="esquerda"?"selected":""}>Esquerda</option>
+        <option value="centro" ${h.painelPos==="centro"?"selected":""}>Centro</option>
+        <option value="direita" ${h.painelPos==="direita"?"selected":""}>Direita</option>
+      </select></label>
+    </div>
+    <h3>O que aparece na tela</h3>
+    <div class="hudChecks">
+      ${check("mostrarNome","Nome do personagem")}
+      ${check("mostrarLevel","Level")}
+      ${check("mostrarMoedas","Moedas")}
+      ${check("mostrarArea","Nome da área")}
+      ${check("mostrarMinimapa","Minimapa")}
+      ${check("mostrarLog","Mensagens (log)")}
+      ${check("mostrarSlots","Slots de ação")}
+    </div>
+    <h3>Tempos na tela</h3>
+    ${slider("areaSeg","Nome da área some depois de (0 = fica)",0,60,0.5,"s")}
+    ${slider("logSeg","Mensagem do log some depois de",1,30,0.5,"s")}
+    <p class="ajuda">Dica: com o menu ☰ aberto, o painel, o minimapa e as mensagens somem atrás do menu para não sobrepor — fechou o menu, tudo volta.</p>
+  </section>`;
+  atualizarPreviaHud();
+  document.querySelectorAll("[data-hud]").forEach(inp=>{
+    inp.addEventListener("input",()=>{
+      const campo=inp.dataset.hud;
+      hudAtual()[campo]=Number(inp.value);
+      const out=$("hud-out-"+campo);
+      if(out)out.textContent=inp.value+(campo.endsWith("Seg")?"s":campo==="painelLargura"||campo==="minimapaTam"?"px":"%");
+      marcarRascunho();atualizarPreviaHud();
+    });
+  });
+  document.querySelectorAll("[data-hud-check]").forEach(inp=>{
+    inp.addEventListener("change",()=>{
+      hudAtual()[inp.dataset.hudCheck]=inp.checked;
+      marcarRascunho();atualizarPreviaHud();
+    });
+  });
+  $("hud-painelPos").addEventListener("change",e=>{
+    hudAtual().painelPos=e.target.value;marcarRascunho();atualizarPreviaHud();
+  });
+  document.querySelectorAll("[data-hud-preset]").forEach(b=>{
+    b.addEventListener("click",()=>{
+      const presets={
+        ultra:{escala:90,painelLargura:170,minimapaTam:52,slotsTam:85,opacidade:65,fonteNum:90,areaSeg:3,logSeg:2.5,
+          mostrarNome:true,mostrarLevel:true,mostrarMoedas:true,mostrarArea:true,mostrarMinimapa:true,mostrarLog:true,mostrarSlots:true},
+        equilibrada:clone(HUD_PADRAO),
+        grande:{escala:120,painelLargura:260,minimapaTam:110,slotsTam:125,opacidade:92,fonteNum:135,areaSeg:8,logSeg:8,
+          mostrarNome:true,mostrarLevel:true,mostrarMoedas:true,mostrarArea:true,mostrarMinimapa:true,mostrarLog:true,mostrarSlots:true}};
+      ajustes.hud=Object.assign(clone(HUD_PADRAO),presets[b.dataset.hudPreset]);
+      marcarRascunho();renderHud();
+      status("<b>Modelo aplicado na prévia.</b> Aperte <b>Publicar HUD agora</b> para valer no jogo.");
+    });
+  });
+  $("hudPublicar").addEventListener("click",()=>{marcarRascunho();$("publicar").click();});
+  $("hudRestaurar").addEventListener("click",()=>{
+    ajustes.hud=null;marcarRascunho();renderHud();
+    status("<b>HUD de volta ao padrão na prévia.</b> Aperte <b>Publicar HUD agora</b> para valer no jogo.");
+  });
+}
+
 document.querySelectorAll("[data-aba]").forEach(b=>b.classList.toggle("ativo",b.dataset.aba===aba));
   $("subProjeto").innerHTML=`Projeto: <b>${esc(projeto.nomeProjeto||projeto.projeto)}</b> · ${catalogo().itens.length} itens · ${catalogo().monstros.length} monstros · edite e publique sem baixar um jogo novo.`;
   preencherDatalists();
@@ -1029,6 +1207,7 @@ document.querySelectorAll("[data-aba]").forEach(b=>b.classList.toggle("ativo",b.
   else if(aba==="monstros")renderMonstros();
   else if(aba==="itens")renderItens();
   else if(aba==="sprites")renderSprites();
+  else if(aba==="hud")renderHud();
   else renderChefes();
 }
 

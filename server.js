@@ -331,6 +331,31 @@ function validarConfig(c) {
       h: Math.min(2048, Math.max(1, Math.round(Number(r.h) || 1))) });
   }
   const bibliotecaLimpa = { folhas: folhasLimpas, recortes: recortesLimpos };
+  // HUD do jogo (aba 🎛️ HUD do editor): só números/faixas e
+  // mostrar/ocultar — vai para os jogadores via configParaJogo.
+  const hudBruto = (a.hud && typeof a.hud === 'object' && !Array.isArray(a.hud)) ? a.hud : null;
+  const numFaixa = (v, min, max, padrao) => {
+    const n = Number(v);
+    return isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao;
+  };
+  const hudLimpa = hudBruto ? {
+    escala: Math.round(numFaixa(hudBruto.escala, 50, 150, 100)),
+    painelPos: ['esquerda', 'centro', 'direita'].includes(hudBruto.painelPos) ? hudBruto.painelPos : 'esquerda',
+    painelLargura: Math.round(numFaixa(hudBruto.painelLargura, 130, 340, 198)),
+    mostrarNome: hudBruto.mostrarNome !== false,
+    mostrarLevel: hudBruto.mostrarLevel !== false,
+    mostrarMoedas: hudBruto.mostrarMoedas !== false,
+    mostrarArea: hudBruto.mostrarArea !== false,
+    mostrarMinimapa: hudBruto.mostrarMinimapa !== false,
+    mostrarLog: hudBruto.mostrarLog !== false,
+    mostrarSlots: hudBruto.mostrarSlots !== false,
+    minimapaTam: Math.round(numFaixa(hudBruto.minimapaTam, 40, 180, 64)),
+    slotsTam: Math.round(numFaixa(hudBruto.slotsTam, 50, 150, 100)),
+    opacidade: Math.round(numFaixa(hudBruto.opacidade, 20, 100, 78)),
+    areaSeg: Math.round(numFaixa(hudBruto.areaSeg, 0, 60, 4.5) * 2) / 2,
+    logSeg: Math.round(numFaixa(hudBruto.logSeg, 1, 30, 3.8) * 2) / 2,
+    fonteNum: Math.round(numFaixa(hudBruto.fonteNum, 60, 180, 100)),
+  } : null;
   const mapaLimpo = (Array.isArray(a.mapa) ? a.mapa : []).slice(0, 60000).map((c) => {
     if (!c || typeof c !== 'object') return null;
     const mapa = ['superficie','andar1','andar2','andar3','andar4'].includes(c.mapa) ? c.mapa : null;
@@ -353,6 +378,7 @@ function validarConfig(c) {
       monstros: a.monstros || {}, itens: a.itens || {},
       itensNovos: Array.isArray(a.itensNovos) ? a.itensNovos.slice(0, 300) : [],
       mapa: mapaLimpo, sprites: spritesLimpos, bibliotecaSprites: bibliotecaLimpa,
+      ...(hudLimpa ? { hud: hudLimpa } : {}),
     },
   };
   if (JSON.stringify(limpa).length > 14000000) return null;

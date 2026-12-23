@@ -1206,6 +1206,56 @@ body.hud-minima.layout-horizontal #btnAtk .ico{font-size:32px}
 body.hud-minima.layout-horizontal .slot .ico.icoImg{width:30px;height:30px}
 body.hud-minima.layout-horizontal #btnAtk .ico.icoImg{width:36px;height:36px}
 body.hud-minima.layout-horizontal .promptBtn{bottom:calc(108px * var(--hud-scale) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+
+/* ===== HUD configurável pelo editor (aba 🎛️ HUD) =====
+   Variáveis vindas da configuração publicada no servidor;
+   sem configuração, valem os padrões abaixo (iguais à HUD
+   ultra-limpa). O jogador continua escolhendo mínima/completa
+   e o tamanho da HUD dele em Opções — isto multiplica/ajusta
+   por cima, sem apagar a escolha dele. */
+body{--hud-ed-painel:198px;--hud-ed-minimapa:64px;--hud-ed-slots:1;
+  --hud-ed-opacidade:.78;--hud-ed-fonte:1}
+body.hud-minima #stats,body.hud-minima #topMenu,
+body.hud-minima #miniMapWrap,body.hud-minima #zoomBtns{
+  background:rgba(16,12,8,var(--hud-ed-opacidade))}
+body.hud-editor-ativa.hud-minima.layout-vertical #stats{
+  width:calc(min(var(--hud-ed-painel),calc(100vw - 72px)) / max(1,var(--hud-scale)))}
+body.hud-editor-ativa.hud-minima.layout-horizontal #stats{
+  width:min(var(--hud-ed-painel),calc(44vw / max(1,var(--hud-scale))))}
+body.hud-editor-ativa #miniMapWrap canvas{
+  width:var(--hud-ed-minimapa);height:calc(var(--hud-ed-minimapa) * .66)}
+body.hud-editor-ativa #bottomLeft{transform:scale(calc(var(--hud-scale) * var(--hud-ed-slots)));transform-origin:bottom left}
+body.hud-editor-ativa #bottomRight{transform:scale(calc(var(--hud-scale) * var(--hud-ed-slots)));transform-origin:bottom right}
+body.hud-editor-ativa #stats .bar:not(#xpBar) span{font-size:calc(13px * var(--hud-ed-fonte))}
+body.hud-editor-ativa #plevel,body.hud-editor-ativa #coinWrap{font-size:calc(14px * var(--hud-ed-fonte))}
+body.hud-ed-sem-nome #pname{display:none}
+body.hud-ed-sem-level #plevel{display:none}
+body.hud-ed-sem-moedas #coinWrap{display:none}
+body.hud-ed-sem-area #statsMeta{display:none}
+body.hud-ed-sem-minimapa #miniMapWrap{display:none!important}
+body.hud-ed-sem-log #log{display:none!important}
+body.hud-ed-sem-slots #bottomLeft,body.hud-ed-sem-slots #bottomRight{display:none!important}
+body.hud-ed-painel-centro.hud-minima #stats{left:50%;right:auto;transform:translateX(-50%) scale(var(--hud-scale));transform-origin:top center}
+body.hud-ed-painel-direita.hud-minima #stats{left:auto;right:8px;transform:scale(var(--hud-scale));transform-origin:top right}
+body.hud-ed-painel-direita.hud-minima #topMenu{left:8px;right:auto;transform:scale(var(--hud-scale));transform-origin:top left}
+body.hud-ed-painel-direita.hud-minima #miniMapWrap{right:8px}
+/* menu aberto (HUD mínima): painel, minimapa e log somem atrás
+   do menu — nada sobreposto nem cortado; o zoom desce para
+   baixo do menu e o aviso (toast) fica inteiro na tela */
+body.hud-minima.menu-aberto #stats,
+body.hud-minima.menu-aberto #miniMapWrap,
+body.hud-minima.menu-aberto #log{visibility:hidden}
+body.hud-minima.layout-vertical.menu-aberto #topMenu{
+  top:max(6px,env(safe-area-inset-top))}
+body.hud-minima.layout-vertical.menu-aberto #zoomBtns{
+  top:calc(max(6px,env(safe-area-inset-top)) + 150px * var(--hud-scale))}
+body.hud-minima.layout-vertical #toast{
+  left:8px;right:8px;width:auto;max-width:none;
+  transform:scale(var(--hud-scale));transform-origin:top center;
+  top:calc(max(6px,env(safe-area-inset-top)) + 106px * var(--hud-scale))}
+body.hud-minima.layout-vertical.menu-aberto #toast{
+  top:calc(max(6px,env(safe-area-inset-top)) + 196px * var(--hud-scale))}
+body.hud-minima.layout-horizontal #toast{max-width:min(620px,92vw)}
 </style>
 </head>
 <body>
@@ -5095,7 +5145,7 @@ function sanitizarConfigEditor(raw){
     projeto:textoEditor(raw.projeto||"reinos-de-brisa",60),
     nomeProjeto:textoEditor(raw.nomeProjeto||"Reinos de Brisa",80),
     atualizadoEm:textoEditor(raw.atualizadoEm||"",40),
-    ajustes:{drops:{},precos:{},spawns:null,chefes:null,monstros:{},itens:{},itensNovos:[],mapa:[],sprites:{}}};
+    ajustes:{drops:{},precos:{},spawns:null,chefes:null,monstros:{},itens:{},itensNovos:[],mapa:[],sprites:{},hud:null}};
   var drops=ajustes.drops&&typeof ajustes.drops==="object"?ajustes.drops:{};
   Object.keys(drops).slice(0,400).forEach(function(mid){
     var d=drops[mid], itens=Array.isArray(d)?d:(d&&Array.isArray(d.itens)?d.itens:[]);
@@ -5212,10 +5262,30 @@ function sanitizarConfigEditor(raw){
     if(typeof v==="string"&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v)&&v.length<750000)
       out.ajustes.sprites[textoEditor(chave,90)]=v;
   });
+  var hudCfg=ajustes.hud&&typeof ajustes.hud==="object"&&!Array.isArray(ajustes.hud)?ajustes.hud:null;
+  if(hudCfg){
+    out.ajustes.hud={
+      escala:intEditor(hudCfg.escala,50,150,100),
+      painelPos:["esquerda","centro","direita"].indexOf(hudCfg.painelPos)>=0?hudCfg.painelPos:"esquerda",
+      painelLargura:intEditor(hudCfg.painelLargura,130,340,198),
+      mostrarNome:hudCfg.mostrarNome!==false,
+      mostrarLevel:hudCfg.mostrarLevel!==false,
+      mostrarMoedas:hudCfg.mostrarMoedas!==false,
+      mostrarArea:hudCfg.mostrarArea!==false,
+      mostrarMinimapa:hudCfg.mostrarMinimapa!==false,
+      mostrarLog:hudCfg.mostrarLog!==false,
+      mostrarSlots:hudCfg.mostrarSlots!==false,
+      minimapaTam:intEditor(hudCfg.minimapaTam,40,180,64),
+      slotsTam:intEditor(hudCfg.slotsTam,50,150,100),
+      opacidade:intEditor(hudCfg.opacidade,20,100,78),
+      areaSeg:numEditor(hudCfg.areaSeg,0,60,4.5),
+      logSeg:numEditor(hudCfg.logSeg,1,30,3.8),
+      fonteNum:intEditor(hudCfg.fonteNum,60,180,100)};
+  }
   return out;
 }
 function ajustesEditor(){
-  return CONFIG_EDITOR?CONFIG_EDITOR.ajustes:{drops:{},precos:{},spawns:null,chefes:null,monstros:{},itens:{},itensNovos:[],mapa:[],sprites:{}};
+  return CONFIG_EDITOR?CONFIG_EDITOR.ajustes:{drops:{},precos:{},spawns:null,chefes:null,monstros:{},itens:{},itensNovos:[],mapa:[],sprites:{},hud:null};
 }
 function precoOverrideEditor(itemId,cidadeId){
   var p=ajustesEditor().precos[itemId]; if(!p)return null;
@@ -5416,6 +5486,7 @@ function aplicarConfigEditor(raw,fonte,opcoes){
   CONFIG_EDITOR=cfg;
   CONFIG_FONTE=cfg?(fonte||"arquivo"):"padrao";
   aplicarMonstrosEditor();aplicarMapaEditor();aplicarSpritesEditor();
+  if(typeof aplicarHudEditor==="function")aplicarHudEditor();
   atualizarPrecosJogador();
   if(!opcoes.semPovoar&&typeof monsters!=="undefined"&&
      (typeof running!=="undefined"&&running||monsters.length)&&
@@ -5648,6 +5719,41 @@ function layoutEfetivo(){
    (variável --hud-scale no CSS); mundo e zoom da câmera não
    mudam, e save/teclas/layout ficam intactos. */
 var HUD_KEY="reinos-de-brisa-hud-v1";
+/* HUD publicada pelo editor (aba 🎛️ HUD): null = padrão do jogo.
+   aplicarHudEditor() é chamada ao receber a configuração do
+   servidor (ao entrar e ao vivo, quando o dono publica). */
+var HUD_EDITOR=null;
+function hudEditorAtual(){
+  return (typeof ajustesEditor==="function"&&ajustesEditor().hud)||null;
+}
+function aplicarHudEditor(){
+  HUD_EDITOR=hudEditorAtual();
+  var h=HUD_EDITOR, b=document.body;
+  b.classList.toggle("hud-editor-ativa",!!h);
+  b.classList.toggle("hud-ed-sem-nome",!!h&&!h.mostrarNome);
+  b.classList.toggle("hud-ed-sem-level",!!h&&!h.mostrarLevel);
+  b.classList.toggle("hud-ed-sem-moedas",!!h&&!h.mostrarMoedas);
+  b.classList.toggle("hud-ed-sem-area",!!h&&!h.mostrarArea);
+  b.classList.toggle("hud-ed-sem-minimapa",!!h&&!h.mostrarMinimapa);
+  b.classList.toggle("hud-ed-sem-log",!!h&&!h.mostrarLog);
+  b.classList.toggle("hud-ed-sem-slots",!!h&&!h.mostrarSlots);
+  b.classList.toggle("hud-ed-painel-centro",!!h&&h.painelPos==="centro");
+  b.classList.toggle("hud-ed-painel-direita",!!h&&h.painelPos==="direita");
+  if(h){
+    b.style.setProperty("--hud-ed-painel",h.painelLargura+"px");
+    b.style.setProperty("--hud-ed-minimapa",h.minimapaTam+"px");
+    b.style.setProperty("--hud-ed-slots",(h.slotsTam/100).toFixed(3));
+    b.style.setProperty("--hud-ed-opacidade",(h.opacidade/100).toFixed(3));
+    b.style.setProperty("--hud-ed-fonte",(h.fonteNum/100).toFixed(3));
+  }else{
+    ["--hud-ed-painel","--hud-ed-minimapa","--hud-ed-slots",
+     "--hud-ed-opacidade","--hud-ed-fonte"].forEach(function(v){
+      b.style.removeProperty(v);});
+  }
+  if(typeof aplicarHudScale==="function")aplicarHudScale();
+  if(typeof mostrarZonaTemporaria==="function")mostrarZonaTemporaria();
+  return HUD_EDITOR;
+}
 var hudPrefs={};
 try{var hpSalvo=JSON.parse(localStorage.getItem(HUD_KEY));
   if(hpSalvo&&typeof hpSalvo==="object")hudPrefs=hpSalvo;}catch(e){}
@@ -5659,6 +5765,8 @@ function hudScaleAtual(layout){
 }
 function aplicarHudScale(){
   var s=hudScaleAtual();
+  if(HUD_EDITOR&&HUD_EDITOR.escala)
+    s=clamp(s*HUD_EDITOR.escala/100,0.35,1.6);
   document.body.style.setProperty("--hud-scale",s);
   document.body.style.setProperty("--hud-font-comp",(1/Math.sqrt(s)).toFixed(4));
   document.body.style.setProperty("--hud-font-comp-soft",Math.pow(s,-0.25).toFixed(4));
@@ -5749,9 +5857,10 @@ function mostrarZonaTemporaria(){
   if(zonaOcultaTimer)clearTimeout(zonaOcultaTimer);
   zonaOcultaTimer=null;
   if(hudModo==="minima"){
-    zonaOcultaTimer=setTimeout(function(){
+    var segArea=(HUD_EDITOR&&isFinite(HUD_EDITOR.areaSeg))?HUD_EDITOR.areaSeg:4.5;
+    if(segArea>0)zonaOcultaTimer=setTimeout(function(){
       document.body.classList.add("zona-oculta");
-    },4500);
+    },segArea*1000);
   }
 }
 function definirHudModo(modo,avisar){
@@ -6969,7 +7078,9 @@ function logMsg(texto,classe){
   while(log.children.length>3)log.removeChild(log.firstChild);
   /* HUD mínima: só a última mensagem aparece (CSS) e ela some
      mais rápido, para não poluir a tela */
-  var esperaLog=(typeof hudModo!=="undefined"&&hudModo==="minima")?3800:6500;
+  var esperaLog=(typeof HUD_EDITOR!=="undefined"&&HUD_EDITOR&&isFinite(HUD_EDITOR.logSeg))
+    ?HUD_EDITOR.logSeg*1000
+    :(typeof hudModo!=="undefined"&&hudModo==="minima")?3800:6500;
   setTimeout(function(){div.style.opacity=0;},esperaLog);
   setTimeout(function(){if(div.parentNode)div.parentNode.removeChild(div);},esperaLog+900);
 }
@@ -9501,7 +9612,12 @@ function invalidarChunksTerreno(){
   if(typeof chunksTerreno!=="undefined"&&chunksTerreno)chunksTerreno.clear();
 }
 function obterChunk(chave,tamanhoMundo,renderizar){
-  var esc=DPR*ZOOM;
+  /* escala INTEIRA no chunk: com DPR*ZOOM fracionário, cada tile
+     caía em posição fracionária e a borda dele misturava com o
+     fundo escuro — linha vertical em cada bloco da areia. Em
+     escala inteira o tile encaixa pixel a pixel, sem costura;
+     a redução para a tela é feita com suavização no blit. */
+  var esc=Math.max(1,Math.round(DPR*ZOOM));
   chave=chave+"|"+esc.toFixed(4);
   var c=chunksTerreno.get(chave);
   if(c){chunksTerreno.delete(chave);chunksTerreno.set(chave,c);return c;}
@@ -9534,13 +9650,17 @@ function desenharChunks(tamanhoMundo,prefixo,renderizar,desenharAgua){
     var x1=Math.round(((cx+1)*tamanhoMundo-cam.x)*esc);
     var y0=Math.round((cy*tamanhoMundo-cam.y)*esc);
     var y1=Math.round(((cy+1)*tamanhoMundo-cam.y)*esc);
-    var fonteMargem=CHUNK_MARGEM*esc;
+    var fonteMargem=CHUNK_MARGEM*Math.max(1,Math.round(esc));
     var fonteTam=chunk.canvas.width-2*fonteMargem;
-    ctx.imageSmoothingEnabled=false;
+    /* suavizar só o chão: textura contínua, sem fresta nem
+       coluna duplicada entre chunks em zoom fracionário */
+    ctx.imageSmoothingEnabled=true;
+    if("imageSmoothingQuality" in ctx)ctx.imageSmoothingQuality="high";
     ctx.drawImage(chunk.canvas,fonteMargem,fonteMargem,fonteTam,fonteTam,
       x0/esc,y0/esc,(x1-x0)/esc,(y1-y0)/esc);
     if(chunk.agua&&chunk.agua.length)desenharAgua(chunk.agua);
   }
+  ctx.imageSmoothingEnabled=false; /* sprites continuam pixelados */
 }
 /* brilho radial pré-renderizado (projéteis, tochas, aura): criar
    gradiente por frame por entidade era custo puro */
@@ -9595,7 +9715,10 @@ function renderChunkMapa(c2,cx,cy){
                     ty*tile+8+hashBloco(tx,ty+5)%28,3,3);
       }
     }else{
-      desenharTileOliver(c2,terreno,tx*tile,ty*tile,tile+1.5/(DPR*ZOOM));
+      /* tamanho exato do bloco: o chunk é renderizado em escala
+         inteira, então tile vizinho encaixa sem sobreposição e
+         sem deixar a borda misturar com o fundo (costura) */
+      desenharTileOliver(c2,terreno,tx*tile,ty*tile,tile);
       /* autotile orgânico: a borda entre biomas é uma fileira de
          lóbulos da cor vizinha (nada de faixa reta cortando a
          tela), espuma na margem da água/lava e sombra/face de
@@ -9605,6 +9728,11 @@ function renderChunkMapa(c2,cx,cy){
       var colAqui=mapaColisao(id,tx,ty);
       function lobulos(viz,lado){
         if(viz===terreno||viz===23||!MAPA_OLIVER_CORES[viz])return;
+        /* mesmo tipo de chão (areia clara/escura, gramas…): sem
+           lóbulos na borda — era a linha regular em cada bloco
+           da areia; a textura contínua já faz a transição */
+        if(TILE_ESPEC[terreno]&&TILE_ESPEC[viz]&&
+           TILE_ESPEC[terreno][3]===TILE_ESPEC[viz][3])return;
         var aguaViz=(viz===17||viz===18||viz===89);
         var aguaAqui=(terreno===17||terreno===18||terreno===89);
         if(aguaAqui&&!aguaViz)return; /* margem desenhada do lado da terra */
