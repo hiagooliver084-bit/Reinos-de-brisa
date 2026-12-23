@@ -400,13 +400,75 @@ function infoGidTiled(sets,gid){
   const local=gid-dono.firstgid;
   return {local,nome:dono.tipos[local]||"",tileset:dono.nome};
 }
+
+async function expandirZipTiled(arquivo){
+  // Resprite no Android exporta o mapa Tiled como ZIP (.tmx+.tsx+PNG).
+  // Extrai em memória (stored/deflate), sem enviar nada ao servidor.
+  if(arquivo.size>60*1024*1024)throw new Error("ZIP maior que 60 MB; exporte um pedaço menor");
+  const buf=new Uint8Array(await arquivo.arrayBuffer());
+  const dv=new DataView(buf.buffer,buf.byteOffset,buf.byteLength);
+  let eocd=-1;
+  for(let i=buf.length-22;i>=Math.max(0,buf.length-65557);i--)
+    if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}
+  if(eocd<0)throw new Error(arquivo.name+" não é um ZIP válido");
+  const total=dv.getUint16(eocd+10,true);
+  let pos=dv.getUint32(eocd+16,true);
+  if(total>300)throw new Error("ZIP com arquivos demais ("+total+")");
+  const dec=new TextDecoder("utf-8");
+  const saida=[];let soma=0;
+  for(let n=0;n<total;n++){
+    if(pos+46>buf.length||dv.getUint32(pos,true)!==0x02014b50)
+      throw new Error("ZIP corrompido (índice inválido)");
+    const metodo=dv.getUint16(pos+10,true);
+    const comp=dv.getUint32(pos+20,true), real=dv.getUint32(pos+24,true);
+    const nlen=dv.getUint16(pos+28,true), elen=dv.getUint16(pos+30,true),
+          clen=dv.getUint16(pos+32,true), off=dv.getUint32(pos+42,true);
+    const caminho=dec.decode(buf.subarray(pos+46,pos+46+nlen)).replace(/\\/g,"/");
+    pos+=46+nlen+elen+clen;
+    if(caminho.endsWith("/")||caminho.startsWith("__MACOSX/"))continue;
+    if(!/\.(tmx|tsx|png|jpe?g)$/i.test(caminho))continue;
+    soma+=real;
+    if(soma>120*1024*1024)throw new Error("conteúdo do ZIP maior que 120 MB descompactado");
+    if(off+30>buf.length||dv.getUint32(off,true)!==0x04034b50)
+      throw new Error("ZIP corrompido (arquivo "+caminho+")");
+    const ln=dv.getUint16(off+26,true), le=dv.getUint16(off+28,true);
+    const ini=off+30+ln+le;
+    const dados=buf.subarray(ini,ini+comp);
+    if(dados.length<comp)throw new Error("ZIP truncado ("+caminho+")");
+    let bytes;
+    if(metodo===0)bytes=dados.slice();
+    else if(metodo===8){
+      if(typeof DecompressionStream==="undefined")
+        throw new Error("este navegador não abre ZIP; extraia o .tmx e selecione ele");
+      try{
+        const fluxo=new Blob([dados]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        bytes=new Uint8Array(await new Response(fluxo).arrayBuffer());
+      }catch(e){throw new Error("não consegui descompactar "+caminho+" do ZIP");}
+    }else throw new Error("compressão do ZIP não suportada ("+caminho+")");
+    if(real&&bytes.length!==real)throw new Error("ZIP corrompido ("+caminho+" com tamanho errado)");
+    const nome=caminho.split("/").pop();
+    saida.push({name:nome,caminho,doZip:arquivo.name,
+      text:async()=>dec.decode(bytes),arrayBuffer:async()=>bytes.buffer});
+  }
+  if(!saida.some(f=>/\.tmx$/i.test(f.name)))
+    throw new Error("não achei nenhum .tmx dentro de "+arquivo.name);
+  return saida;
+}
+
 async function lerMapaTiled(arquivos){
-  const lista=[...arquivos];
-  const tmx=lista.find(f=>/\.tmx$/i.test(f.name));
-  if(!tmx)throw new Error("escolha um arquivo .tmx (pode selecionar junto os .tsx e o PNG do tileset)");
+  const lista=[];
+  for(const f of arquivos){
+    if(/\.zip$/i.test(f.name))lista.push(...await expandirZipTiled(f));
+    else lista.push(f);
+  }
+  const tmxs=lista.filter(f=>/\.tmx$/i.test(f.name))
+    .sort((a,b)=>((a.caminho||a.name).split("/").length-(b.caminho||b.name).split("/").length));
+  const tmx=tmxs[0];
+  if(!tmx)throw new Error("escolha o ZIP do Resprite ou um arquivo .tmx (pode selecionar junto os .tsx e o PNG do tileset)");
   const tsx={};let png=null;
   for(const f of lista){
-    if(/\.tsx$/i.test(f.name))tsx[f.name.toLowerCase()]=await f.text();
+    if(/\.tsx$/i.test(f.name)){const t=await f.text();tsx[f.name.toLowerCase()]=t;
+      if(f.caminho)tsx[f.caminho.toLowerCase()]=t;}
     if(/\.png$/i.test(f.name)&&!png)png=f;
   }
   const texto=await tmx.text();
@@ -423,6 +485,8 @@ async function lerMapaTiled(arquivos){
   if(!(w>=1&&h>=1&&w<=10000&&h<=10000))throw new Error("tamanho do mapa inválido: "+w+"x"+h);
   const sets=tiposTilesetTiled(doc,tsx);
   const camadas={};const nomesCamadas=[];const avisos=[];
+  if(tmx.doZip)avisos.push("mapa lido de dentro do ZIP "+tmx.doZip+" ("+lista.length+" arquivos aproveitados)");
+  if(tmxs.length>1)avisos.push("ZIP tinha "+tmxs.length+" mapas .tmx; usei "+tmx.name);
   for(const layer of mapa.querySelectorAll("layer")){
     const nome=layer.getAttribute("name")||"";
     nomesCamadas.push(nome);
@@ -694,12 +758,12 @@ function renderMapa(){
     <h2>🗺️ Mapa — pintar blocos</h2>
     <p class="ajuda"><b>Andar:</b> toque em Superfície ou Subsolo -1 a -4. <b>Mover o mapa:</b> aperte <b>✋ Mover</b> e arraste o quadro (no PC também vale botão direito, botão do meio ou segurar Espaço; no celular, dois dedos arrastam em qualquer modo). <b>Pintar:</b> aperte <b>🖌️ Pintar</b>, escolha o bloco na biblioteca das suas sprites e toque/arraste. Zoom nos botões −/+ ou na rodinha do mouse. X/Y em blocos, 0–999; nascimento da Praia: 295, 800. Camadas: <b>Terreno</b> (chão), <b>Detalhe</b> (árvore/pedra por cima; 0 = apagar detalhe) e <b>Colisão</b> (0 livre, 1 bloqueado, 2 água/lava). Depois aperte <b>Publicar no servidor</b> — quem estiver jogando vê ao vivo; quem abrir depois já entra com o mapa novo. <b>Desfazer</b> volta a última pincelada; apagar uma pintura = pintar de volta o bloco original ou usar “Limpar pinturas deste andar”.</p>
     <div style="border:2px dashed #7a5c2e;border-radius:8px;padding:10px;margin:10px 0">
-      <b>📥 Importar mapa do Tiled (.tmx)</b>
-      <p class="ajuda" style="margin:6px 0">Desenhe no <b>NotTiled</b> ou <b>Resprite</b> no Android (ou Tiled no PC) e publique sozinho: escolha o andar acima, selecione o arquivo <b>.tmx</b> (pode selecionar junto os <b>.tsx</b> e o <b>PNG</b> do tileset), confira a prévia e aperte <b>Publicar mapa importado</b>. Camadas reconhecidas: <b>Terreno, Detalhes, Colisao, Marcadores</b> e objetos <b>Areas</b>. Pode desenhar <b>mapas pequenos e juntar lado a lado</b>: na prévia você escolhe a <b>posição de encaixe X/Y</b> do pedaço no andar (atalhos canto superior esquerdo e centro) e o resto do andar <b>não é apagado</b>. Arquivo inválido não apaga o mapa atual.</p>
+      <b>📥 Importar mapa do Tiled (.zip do Resprite ou .tmx)</b>
+      <p class="ajuda" style="margin:6px 0">Desenhe no <b>NotTiled</b> ou <b>Resprite</b> no Android (ou Tiled no PC) e publique sozinho: escolha o andar acima, selecione o <b>ZIP que o Resprite exporta</b> direto, sem extrair (ou o arquivo <b>.tmx</b>, podendo selecionar junto os <b>.tsx</b> e o <b>PNG</b> do tileset), confira a prévia e aperte <b>Publicar mapa importado</b>. Camadas reconhecidas: <b>Terreno, Detalhes, Colisao, Marcadores</b> e objetos <b>Areas</b>. Pode desenhar <b>mapas pequenos e juntar lado a lado</b>: na prévia você escolhe a <b>posição de encaixe X/Y</b> do pedaço no andar (atalhos canto superior esquerdo e centro) e o resto do andar <b>não é apagado</b>. Arquivo inválido não apaga o mapa atual.</p>
       <p class="ajuda" id="tiledAtual"></p>
       <div class="controles">
-        <label class="btnArquivo" for="tiledArquivos" id="tiledImportarBtn">📥 Importar mapa do Tiled (.tmx)</label>
-        <input id="tiledArquivos" type="file" accept=".tmx,.tsx,.png" multiple hidden>
+        <label class="btnArquivo" for="tiledArquivos" id="tiledImportarBtn">📥 Importar mapa do Tiled (.zip ou .tmx)</label>
+        <input id="tiledArquivos" type="file" accept=".zip,.tmx,.tsx,.png,application/zip" multiple hidden>
         <button type="button" id="tiledDesfazer">↩ Desfazer importação</button>
         <button type="button" id="tiledRestaurar" class="perigo">Restaurar mapa original do andar</button>
       </div>
