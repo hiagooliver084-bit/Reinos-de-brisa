@@ -407,6 +407,7 @@ async function expandirZipTiled(arquivo){
   // Robusto: se o índice final (EOCD) não aparecer na leitura do celular,
   // lê pelos cabeçalhos locais de cada arquivo dentro do ZIP.
   if(arquivo.size>60*1024*1024)throw new Error("ZIP maior que 60 MB; exporte um pedaço menor");
+  if(!arquivo.size)throw new Error(arquivo.name+" chegou vazio (0 bytes) do seletor de arquivos. Se estiver no APK antigo do editor, baixe o APK novo ou abra o editor no Chrome e tente de novo");
   let buf=new Uint8Array(await arquivo.arrayBuffer());
   if(buf.length!==arquivo.size&&typeof FileReader!=="undefined"){
     // Leitura curta no Android: tenta de novo pelo FileReader.
