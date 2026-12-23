@@ -211,6 +211,7 @@ function criarSistemaMonstros(opcoes) {
 
   let defs = {};            // espécies com ajustes do editor
   let colisaoExtra = {};    // mapa -> Map "x,y" -> colisão pintada no editor
+  let colisaoImportada = {}; // mapa -> Uint8Array da colisão do .tmx importado
   let monstros = new Map(); // id -> instância (viva ou aguardando respawn)
   let geracao = 0;
 
@@ -224,7 +225,8 @@ function criarSistemaMonstros(opcoes) {
       const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
       if (tx < 0 || ty < 0 || tx >= 1000 || ty >= 1000) return true;
       const extra = colisaoExtra[mapa] && colisaoExtra[mapa].get(tx + ',' + ty);
-      const c = extra != null ? extra : dados.colisao[ty * 1000 + tx];
+      const imp = colisaoImportada[mapa];
+      const c = extra != null ? extra : (imp ? imp[ty * 1000 + tx] : dados.colisao[ty * 1000 + tx]);
       if (c !== 0) return true;
     }
     return false;
@@ -351,6 +353,25 @@ function criarSistemaMonstros(opcoes) {
       if (o.xpMult != null) def.xpMult = clamp(num(o.xpMult, 1), 0, 50);
       if (o.ouroMult != null) def.ouroMult = clamp(num(o.ouroMult, 1), 0, 50);
       if (o.chefe != null) def.chefe = o.chefe === true;
+    }
+    // Mapa importado do Tiled: a colisão dele vale por cima da base
+    // (pinturas do editor, logo abaixo, valem por cima dos dois).
+    colisaoImportada = {};
+    const mt = ajustes.mapasTiled && typeof ajustes.mapasTiled === 'object' ? ajustes.mapasTiled : {};
+    for (const id of Object.keys(mt)) {
+      if (ANDAR_POR_MAPA[id] == null || !mt[id] || typeof mt[id].colisao !== 'string') continue;
+      try {
+        const bruto = Buffer.from(mt[id].colisao, 'base64');
+        const arr = new Uint8Array(1000000);
+        let i = 0, pos = 0;
+        const ler = () => { let v = 0, d = 0, b;
+          do { b = bruto[i++]; v |= (b & 127) << d; d += 7; } while (b & 128); return v >>> 0; };
+        while (pos < 1000000 && i < bruto.length) {
+          const qtd = ler(), v = ler();
+          arr.fill(Math.min(2, v), pos, Math.min(1000000, pos + qtd)); pos += qtd;
+        }
+        if (pos >= 1000000) colisaoImportada[id] = arr;
+      } catch (_) {}
     }
     for (const c of (Array.isArray(ajustes.mapa) ? ajustes.mapa : [])) {
       if (!c || ANDAR_POR_MAPA[c.mapa] == null) continue;

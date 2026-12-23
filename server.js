@@ -357,6 +357,78 @@ function validarConfig(c) {
     logSeg: Math.round(numFaixa(hudBruto.logSeg, 1, 30, 3.8) * 2) / 2,
     fonteNum: Math.round(numFaixa(hudBruto.fonteNum, 60, 180, 100)),
   } : null;
+
+  // Mapas importados do Tiled (.tmx) pelo editor: um por andar, já
+  // encaixados em 1000x1000, camadas em RLE base64 (pares varint
+  // quantidade/valor, mesmo formato do MAPAS_DADOS do jogo).
+  const rleMapaOk = (valor, maxValor) => {
+    if (typeof valor !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(valor) || valor.length > 2800000) return false;
+    try {
+      const bruto = Buffer.from(valor, 'base64');
+      let i = 0, pos = 0;
+      const lerVarint = () => { let v = 0, d = 0, b;
+        do { if (i >= bruto.length || d > 28) throw 0; b = bruto[i++]; v |= (b & 127) << d; d += 7; } while (b & 128);
+        return v >>> 0; };
+      while (pos < 1000000) {
+        const qtd = lerVarint(), v = lerVarint();
+        if (!qtd || v > maxValor) return false;
+        pos += qtd;
+      }
+      return pos === 1000000 && i === bruto.length;
+    } catch (_) { return false; }
+  };
+  const limparMapaTiled = (m) => {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+    if (!rleMapaOk(m.terreno, 112) || !rleMapaOk(m.detalhe, 112) || !rleMapaOk(m.colisao, 2)) return null;
+    const marcadores = (Array.isArray(m.marcadores) ? m.marcadores : []).slice(0, 5000).map((o) => {
+      if (!o || typeof o !== 'object') return null;
+      const x = Math.round(Number(o.x)), y = Math.round(Number(o.y));
+      if (!(x >= 0 && x < 1000 && y >= 0 && y < 1000)) return null;
+      return { x, y, gid: Math.min(100000, Math.max(0, Math.round(Number(o.gid) || 0))),
+        nome: sanitizeText(String(o.nome || ''), 60) };
+    }).filter(Boolean);
+    const areas = (Array.isArray(m.areas) ? m.areas : []).slice(0, 500).map((o) => {
+      if (!o || typeof o !== 'object') return null;
+      return { nome: sanitizeText(String(o.nome || ''), 80), tipo: sanitizeText(String(o.tipo || ''), 60),
+        x: Math.min(1000, Math.max(0, Math.round(Number(o.x) || 0))),
+        y: Math.min(1000, Math.max(0, Math.round(Number(o.y) || 0))),
+        largura: Math.min(1000, Math.max(0, Math.round(Number(o.largura) || 0))),
+        altura: Math.min(1000, Math.max(0, Math.round(Number(o.altura) || 0))) };
+    }).filter(Boolean);
+    return { nome: sanitizeText(String(m.nome || 'mapa.tmx'), 100),
+      largura: Math.min(10000, Math.max(1, Math.round(Number(m.largura) || 1000))),
+      altura: Math.min(10000, Math.max(1, Math.round(Number(m.altura) || 1000))),
+      origemX: Math.min(1000, Math.max(-1000, Math.round(Number(m.origemX) || 0))),
+      origemY: Math.min(1000, Math.max(-1000, Math.round(Number(m.origemY) || 0))),
+      importadoEm: sanitizeText(String(m.importadoEm || ''), 40),
+      terreno: m.terreno, detalhe: m.detalhe, colisao: m.colisao, marcadores, areas };
+  };
+  const limparMapasTiled = (obj) => {
+    const out = {};
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+    for (const id of ['superficie','andar1','andar2','andar3','andar4']) {
+      if (obj[id] == null) continue;
+      const m = limparMapaTiled(obj[id]);
+      if (!m) return null;
+      out[id] = m;
+    }
+    return out;
+  };
+  const mapasTiledLimpos = limparMapasTiled(a.mapasTiled);
+  if (!mapasTiledLimpos) return null;
+  // Anterior de cada andar (para desfazer no editor): fica na config/
+  // banco/backup, mas NÃO vai para os jogadores (configParaJogo tira).
+  const mapasTiledAnteriorLimpos = {};
+  if (a.mapasTiledAnterior && typeof a.mapasTiledAnterior === 'object' && !Array.isArray(a.mapasTiledAnterior)) {
+    for (const id of ['superficie','andar1','andar2','andar3','andar4']) {
+      const v = a.mapasTiledAnterior[id];
+      if (v == null) continue;
+      if (v === 'original') { mapasTiledAnteriorLimpos[id] = 'original'; continue; }
+      const m = limparMapaTiled(v);
+      if (!m) return null;
+      mapasTiledAnteriorLimpos[id] = m;
+    }
+  }
   const mapaLimpo = (Array.isArray(a.mapa) ? a.mapa : []).slice(0, 60000).map((c) => {
     if (!c || typeof c !== 'object') return null;
     const mapa = ['superficie','andar1','andar2','andar3','andar4'].includes(c.mapa) ? c.mapa : null;
@@ -378,11 +450,12 @@ function validarConfig(c) {
       chefes: Array.isArray(a.chefes) ? a.chefes.slice(0, 200) : null,
       monstros: a.monstros || {}, itens: a.itens || {},
       itensNovos: Array.isArray(a.itensNovos) ? a.itensNovos.slice(0, 300) : [],
-      mapa: mapaLimpo, sprites: spritesLimpos, bibliotecaSprites: bibliotecaLimpa,
+      mapa: mapaLimpo, mapasTiled: mapasTiledLimpos, mapasTiledAnterior: mapasTiledAnteriorLimpos,
+      sprites: spritesLimpos, bibliotecaSprites: bibliotecaLimpa,
       ...(hudLimpa ? { hud: hudLimpa } : {}),
     },
   };
-  if (JSON.stringify(limpa).length > 14000000) return null;
+  if (JSON.stringify(limpa).length > 40000000) return null;
   return limpa;
 }
 // O que o jogo e os jogadores recebem: sem a biblioteca de sprites
@@ -390,7 +463,7 @@ function validarConfig(c) {
 function configParaJogo() {
   if (!configPublicada) return null;
   const copia = JSON.parse(JSON.stringify(configPublicada));
-  if (copia.ajustes) delete copia.ajustes.bibliotecaSprites;
+  if (copia.ajustes) { delete copia.ajustes.bibliotecaSprites; delete copia.ajustes.mapasTiledAnterior; }
   return copia;
 }
 function salvarConfig() {
@@ -1172,7 +1245,7 @@ const server = http.createServer(async (req, res) => {
   if (path === '/api/config' && req.method === 'POST') {
     if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
     let body = {};
-    try { body = JSON.parse(await readBody(req, 15000000)) || {}; }
+    try { body = JSON.parse(await readBody(req, 42000000)) || {}; }
     catch { return sendHttpJson(res, 400, { erro: 'JSON inválido ou grande demais' }); }
     const cfg = validarConfig(body.config || body);
     if (!cfg) return sendHttpJson(res, 400, { erro: 'configuração inválida' });
@@ -1398,7 +1471,7 @@ const server = http.createServer(async (req, res) => {
   if (path === '/api/admin/backup' && req.method === 'POST') {
     if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
     let body = {};
-    try { body = JSON.parse(await readBody(req, 20000000)) || {}; } catch { return sendHttpJson(res, 400, { erro: 'backup inválido' }); }
+    try { body = JSON.parse(await readBody(req, 42000000)) || {}; } catch { return sendHttpJson(res, 400, { erro: 'backup inválido' }); }
     if (body.formato !== 'reinos-de-brisa-backup' || !body.dados || typeof body.dados.contas !== 'object')
       return sendHttpJson(res, 400, { erro: 'esse arquivo não é um backup do Reinos de Brisa' });
     dados = { contas: body.dados.contas || {}, sessoes: {}, historico: Array.isArray(body.dados.historico) ? body.dados.historico : [] };
@@ -1442,6 +1515,12 @@ const server = http.createServer(async (req, res) => {
       bibliotecaSprites: bib || { folhas: [], recortes: [] } });
   }
 
+  if (path === '/api/admin/mapas-tiled-anterior' && req.method === 'GET') {
+    if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token inválido' });
+    const anterior = configPublicada && configPublicada.ajustes
+      ? (configPublicada.ajustes.mapasTiledAnterior || {}) : {};
+    return sendHttpJson(res, 200, { ok: true, mapasTiledAnterior: anterior });
+  }
   if (path === '/api/admin/mapa-base' && req.method === 'GET') {
     if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
     const mapa = url.searchParams.get('mapa') || 'superficie';

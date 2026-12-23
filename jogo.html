@@ -5145,7 +5145,7 @@ function sanitizarConfigEditor(raw){
     projeto:textoEditor(raw.projeto||"reinos-de-brisa",60),
     nomeProjeto:textoEditor(raw.nomeProjeto||"Reinos de Brisa",80),
     atualizadoEm:textoEditor(raw.atualizadoEm||"",40),
-    ajustes:{drops:{},precos:{},spawns:null,chefes:null,monstros:{},itens:{},itensNovos:[],mapa:[],sprites:{},hud:null}};
+    ajustes:{drops:{},precos:{},spawns:null,chefes:null,monstros:{},itens:{},itensNovos:[],mapa:[],mapasTiled:{},sprites:{},hud:null}};
   var drops=ajustes.drops&&typeof ajustes.drops==="object"?ajustes.drops:{};
   Object.keys(drops).slice(0,400).forEach(function(mid){
     var d=drops[mid], itens=Array.isArray(d)?d:(d&&Array.isArray(d.itens)?d.itens:[]);
@@ -5256,6 +5256,19 @@ function sanitizarConfigEditor(raw){
         detalhe:intEditor(c.detalhe,0,112,0),colisao:intEditor(c.colisao,0,2,0)};
     }).filter(Boolean);
   }
+  var mtCfg=ajustes.mapasTiled&&typeof ajustes.mapasTiled==="object"?ajustes.mapasTiled:{};
+  ["superficie","andar1","andar2","andar3","andar4"].forEach(function(id){
+    var m=mtCfg[id]; if(!m||typeof m!=="object")return;
+    function rleOk(v,max){return typeof v==="string"&&/^[A-Za-z0-9+/=]+$/.test(v)&&v.length<=2800000;}
+    if(!rleOk(m.terreno)||!rleOk(m.detalhe)||!rleOk(m.colisao))return;
+    out.ajustes.mapasTiled[id]={nome:textoEditor(m.nome||"mapa.tmx",100),
+      largura:intEditor(m.largura,1,10000,1000),altura:intEditor(m.altura,1,10000,1000),
+      origemX:intEditor(m.origemX,-1000,1000,0),origemY:intEditor(m.origemY,-1000,1000,0),
+      importadoEm:textoEditor(m.importadoEm||"",40),
+      terreno:m.terreno,detalhe:m.detalhe,colisao:m.colisao,
+      marcadores:Array.isArray(m.marcadores)?m.marcadores.slice(0,5000):[],
+      areas:Array.isArray(m.areas)?m.areas.slice(0,500):[]};
+  });
   var spritesCfg=ajustes.sprites&&typeof ajustes.sprites==="object"?ajustes.sprites:{};
   Object.keys(spritesCfg).slice(0,200).forEach(function(chave){
     var v=spritesCfg[chave];
@@ -5440,7 +5453,43 @@ function aplicarMonstrosEditor(){
     if(o.cor)def.cor=o.cor;
   });
 }
+var MAPA_TILED_ORIGINAIS={}, MAPA_TILED_ASSINATURA="";
+function decodificarRleMapa(b64,maximo){
+  try{
+    var bruto=atob(b64), arr=new Uint8Array(1000000), i=0, pos=0;
+    function ler(){var v=0,d=0,b;do{if(i>=bruto.length||d>28)throw 0;
+      b=bruto.charCodeAt(i++);v|=(b&127)<<d;d+=7;}while(b&128);return v>>>0;}
+    while(pos<1000000){var qtd=ler(),v=ler();
+      if(!qtd||v>maximo)return null;
+      arr.fill(v,pos,Math.min(1000000,pos+qtd));pos+=qtd;}
+    return pos===1000000?arr:null;
+  }catch(e){return null;}
+}
 function aplicarMapaEditor(){
+  /* mapa importado do Tiled: restaura o andar original guardado e
+     aplica o importado atual (pinturas do editor entram depois) */
+  Object.keys(MAPA_TILED_ORIGINAIS).forEach(function(id){
+    var o=MAPA_TILED_ORIGINAIS[id];
+    MAPAS_TERRENO[id].set(o.terreno);MAPAS_DETALHE[id].set(o.detalhe);
+    MAPAS_COLISAO[id].set(o.colisao);
+    if(MAPAS_MINI[id])delete MAPAS_MINI[id];
+  });
+  var mt=ajustesEditor().mapasTiled||{};
+  var assinatura=Object.keys(mt).sort().map(function(id){
+    return id+":"+(mt[id].importadoEm||"")+":"+(mt[id].terreno||"").length;}).join("|");
+  if(assinatura!==MAPA_TILED_ASSINATURA){MAPA_TILED_ASSINATURA=assinatura;MAPA_ORIGINAIS={};}
+  Object.keys(mt).forEach(function(id){
+    if(!MAPAS_TERRENO[id])return;
+    var t=decodificarRleMapa(mt[id].terreno,112),
+        d=decodificarRleMapa(mt[id].detalhe,112),
+        c=decodificarRleMapa(mt[id].colisao,2);
+    if(!t||!d||!c)return;
+    if(!MAPA_TILED_ORIGINAIS[id])MAPA_TILED_ORIGINAIS[id]={
+      terreno:MAPAS_TERRENO[id].slice(),detalhe:MAPAS_DETALHE[id].slice(),
+      colisao:MAPAS_COLISAO[id].slice()};
+    MAPAS_TERRENO[id].set(t);MAPAS_DETALHE[id].set(d);MAPAS_COLISAO[id].set(c);
+    if(MAPAS_MINI[id])delete MAPAS_MINI[id];
+  });
   Object.keys(MAPA_ORIGINAIS).forEach(function(chave){
     var o=MAPA_ORIGINAIS[chave],p=o.y*1000+o.x;
     MAPAS_TERRENO[o.mapa][p]=o.terreno;MAPAS_DETALHE[o.mapa][p]=o.detalhe;

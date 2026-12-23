@@ -160,7 +160,10 @@ function normalizarAjustes(a){
     chefes:Array.isArray(a.chefes)?a.chefes:clone((padrao&&padrao.chefes)||[]),
     monstros:a.monstros||{},itens:a.itens||{},
     itensNovos:Array.isArray(a.itensNovos)?a.itensNovos:[],
-    mapa:Array.isArray(a.mapa)?a.mapa:[],sprites:a.sprites||{},
+    mapa:Array.isArray(a.mapa)?a.mapa:[],
+    mapasTiled:(a.mapasTiled&&typeof a.mapasTiled==="object"&&!Array.isArray(a.mapasTiled))?a.mapasTiled:{},
+    mapasTiledAnterior:(a.mapasTiledAnterior&&typeof a.mapasTiledAnterior==="object"&&!Array.isArray(a.mapasTiledAnterior))?a.mapasTiledAnterior:{},
+    sprites:a.sprites||{},
     hud:(a.hud&&typeof a.hud==="object"&&!Array.isArray(a.hud))?a.hud:null,
     bibliotecaSprites:(a.bibliotecaSprites&&typeof a.bibliotecaSprites==='object')?a.bibliotecaSprites:{folhas:[],recortes:[]}};
 }
@@ -304,10 +307,313 @@ function celulasPintadas(){
   (ajustes.mapa||[]).forEach(c=>{m[c.mapa+":"+c.x+","+c.y]=c;});
   return m;
 }
+/* ---------- Importar mapa do Tiled (.tmx) ---------- */
+let tiledPrevia=null; // {andar, mapa, avisos, resumo, terrenoArr}
+function rleCodificarMapa(arr){
+  const bytes=[];
+  const varint=v=>{do{let b=v&127;v>>>=7;if(v)b|=128;bytes.push(b);}while(v);};
+  let i=0;
+  while(i<arr.length){let j=i+1;while(j<arr.length&&arr[j]===arr[i])j++;
+    varint(j-i);varint(arr[i]);i=j;}
+  let bin="";for(let k=0;k<bytes.length;k+=8192)
+    bin+=String.fromCharCode.apply(null,bytes.slice(k,k+8192));
+  return btoa(bin);
+}
+function nomeCamadaTiled(nome){
+  const n=String(nome||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  if(/terreno|ground|chao|base|piso/.test(n))return "terreno";
+  if(/detalhe|detail|objeto|object|decor|por cima|topo/.test(n))return "detalhe";
+  if(/colis|collision|bloque|parede|solido/.test(n))return "colisao";
+  if(/marcador|marker|spawn|interac/.test(n))return "marcadores";
+  if(/area|zona|regiao/.test(n))return "areas";
+  return "";
+}
+async function dadosCamadaTiled(layer,w,h){
+  const data=layer.querySelector("data");
+  if(!data)throw new Error("camada "+(layer.getAttribute("name")||"?")+" sem dados");
+  const enc=(data.getAttribute("encoding")||"").toLowerCase();
+  const comp=(data.getAttribute("compression")||"").toLowerCase();
+  const total=w*h;const out=new Uint32Array(total);
+  if(enc==="csv"){
+    const nums=data.textContent.split(",").map(s=>parseInt(s,10)).filter(n=>Number.isFinite(n));
+    if(nums.length<total)throw new Error("camada CSV menor que o mapa ("+nums.length+" de "+total+")");
+    for(let i=0;i<total;i++)out[i]=nums[i]>>>0;
+    return out;
+  }
+  if(enc==="base64"){
+    let bin=atob(data.textContent.replace(/\s+/g,""));
+    let bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    if(comp==="zlib"||comp==="gzip"){
+      if(typeof DecompressionStream==="undefined")
+        throw new Error("este navegador não descomprime .tmx "+comp+"; salve no Tiled/NotTiled como CSV ou base64 sem compressão");
+      const fluxo=new Blob([bytes]).stream().pipeThrough(
+        new DecompressionStream(comp==="zlib"?"deflate":"gzip"));
+      bytes=new Uint8Array(await new Response(fluxo).arrayBuffer());
+    }else if(comp)throw new Error("compressão "+comp+" não suportada; salve como CSV ou zlib");
+    if(bytes.length<total*4)throw new Error("camada base64 menor que o mapa");
+    const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    for(let i=0;i<total;i++)out[i]=dv.getUint32(i*4,true);
+    return out;
+  }
+  const tiles=data.querySelectorAll("tile");
+  if(tiles.length>=total){for(let i=0;i<total;i++)out[i]=parseInt(tiles[i].getAttribute("gid")||"0",10)>>>0;return out;}
+  throw new Error("formato de camada não reconhecido (use CSV ou base64)");
+}
+function tiposTilesetTiled(doc,arquivosTsx){
+  // firstgid -> {nome, tipos: {localId: tipo/nome}}
+  const sets=[];
+  doc.querySelectorAll("map > tileset").forEach(ts=>{
+    const firstgid=parseInt(ts.getAttribute("firstgid")||"1",10);
+    let raiz=ts;
+    const fonte=ts.getAttribute("source");
+    if(fonte){
+      const base=fonte.split("/").pop().toLowerCase();
+      const texto=arquivosTsx[base];
+      if(texto){
+        const d=new DOMParser().parseFromString(texto,"text/xml");
+        if(!d.querySelector("parsererror"))raiz=d.querySelector("tileset")||ts;
+      }
+    }
+    const tipos={};
+    raiz.querySelectorAll("tile").forEach(t=>{
+      const id=t.getAttribute("id");if(id==null)return;
+      let nome=t.getAttribute("type")||"";
+      t.querySelectorAll("property").forEach(pr=>{
+        if((pr.getAttribute("name")||"").toLowerCase()==="nome")nome=pr.getAttribute("value")||nome;});
+      if(nome)tipos[id]=nome;
+    });
+    const img=raiz.querySelector("image");
+    sets.push({firstgid,nome:raiz.getAttribute("name")||fonte||"",
+      imagem:img?(img.getAttribute("source")||""):"",
+      tilecount:parseInt(raiz.getAttribute("tilecount")||"0",10)||0,tipos});
+  });
+  sets.sort((a,b)=>a.firstgid-b.firstgid);
+  return sets;
+}
+function infoGidTiled(sets,gid){
+  gid=gid&0x1fffffff;
+  if(!gid)return null;
+  let dono=null;
+  for(const s of sets)if(gid>=s.firstgid)dono=s;
+  if(!dono)return {local:gid-1,nome:"",tileset:""};
+  const local=gid-dono.firstgid;
+  return {local,nome:dono.tipos[local]||"",tileset:dono.nome};
+}
+async function lerMapaTiled(arquivos){
+  const lista=[...arquivos];
+  const tmx=lista.find(f=>/\.tmx$/i.test(f.name));
+  if(!tmx)throw new Error("escolha um arquivo .tmx (pode selecionar junto os .tsx e o PNG do tileset)");
+  const tsx={};let png=null;
+  for(const f of lista){
+    if(/\.tsx$/i.test(f.name))tsx[f.name.toLowerCase()]=await f.text();
+    if(/\.png$/i.test(f.name)&&!png)png=f;
+  }
+  const texto=await tmx.text();
+  const doc=new DOMParser().parseFromString(texto,"text/xml");
+  if(doc.querySelector("parsererror"))throw new Error("o .tmx não é um XML válido do Tiled");
+  const mapa=doc.querySelector("map");
+  if(!mapa)throw new Error("não achei a tag <map> no arquivo");
+  if((mapa.getAttribute("orientation")||"orthogonal")!=="orthogonal")
+    throw new Error("só mapa ortogonal (quadrado) é aceito");
+  if(mapa.getAttribute("infinite")==="1")
+    throw new Error("mapa infinito não é aceito; desligue o infinito no Tiled/NotTiled e salve de novo");
+  const w=parseInt(mapa.getAttribute("width")||"0",10);
+  const h=parseInt(mapa.getAttribute("height")||"0",10);
+  if(!(w>=1&&h>=1&&w<=10000&&h<=10000))throw new Error("tamanho do mapa inválido: "+w+"x"+h);
+  const sets=tiposTilesetTiled(doc,tsx);
+  const camadas={};const nomesCamadas=[];const avisos=[];
+  for(const layer of mapa.querySelectorAll("layer")){
+    const nome=layer.getAttribute("name")||"";
+    nomesCamadas.push(nome);
+    const tipo=nomeCamadaTiled(nome);
+    if(!tipo){avisos.push("camada \""+nome+"\" ignorada (nome não reconhecido)");continue;}
+    if(camadas[tipo]){avisos.push("camada \""+nome+"\" ignorada (já tem uma de "+tipo+")");continue;}
+    camadas[tipo]=await dadosCamadaTiled(layer,w,h);
+  }
+  if(!camadas.terreno)throw new Error("não achei a camada Terreno (renomeie a camada do chão para Terreno)");
+  const areas=[];
+  mapa.querySelectorAll("objectgroup").forEach(g=>{
+    const tw=parseInt(mapa.getAttribute("tilewidth")||"32",10)||32;
+    const th=parseInt(mapa.getAttribute("tileheight")||"32",10)||32;
+    g.querySelectorAll("object").forEach(o=>{
+      areas.push({nome:o.getAttribute("name")||"",tipo:o.getAttribute("type")||g.getAttribute("name")||"",
+        x:Math.round((parseFloat(o.getAttribute("x")||"0"))/tw),
+        y:Math.round((parseFloat(o.getAttribute("y")||"0"))/th),
+        largura:Math.round((parseFloat(o.getAttribute("width")||"0"))/tw),
+        altura:Math.round((parseFloat(o.getAttribute("height")||"0"))/th)});
+    });
+  });
+  // encaixa em 1000x1000: centraliza se menor, recorta o centro se maior
+  const ox=Math.floor((1000-w)/2), oy=Math.floor((1000-h)/2);
+  if(w!==1000||h!==1000)avisos.push("mapa "+w+"x"+h+" "+(w<1000||h<1000?"centralizado":"recortado no centro")+
+    " em 1000x1000 (deslocamento "+ox+", "+oy+"); fora dele fica bloqueado");
+  const terreno=new Uint8Array(1000000), detalhe=new Uint8Array(1000000),
+        colisao=new Uint8Array(1000000).fill(1);
+  const marcadores=[];let foraPaleta=0, detalheFora=0;
+  const dentro=(x,y)=>x>=0&&x<1000&&y>=0&&y<1000;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const dx=x+ox, dy=y+oy; if(!dentro(dx,dy))continue;
+    const p=dy*1000+dx, q=y*w+x;
+    const gt=camadas.terreno[q]&0x1fffffff;
+    if(gt>=1&&gt<=112)terreno[p]=gt; else if(gt>112)foraPaleta++;
+    if(camadas.detalhe){
+      const gd=camadas.detalhe[q]&0x1fffffff;
+      if(gd>=1&&gd<=112)detalhe[p]=gd; else if(gd>112)detalheFora++;
+    }
+    if(camadas.colisao){
+      const gc=camadas.colisao[q]&0x1fffffff;
+      if(!gc)colisao[p]=0;
+      else{
+        const info=infoGidTiled(sets,gc);
+        const nome=((info&&info.nome)||"")+" "+((info&&info.tileset)||"");
+        if(/livre|free|check/i.test(nome))colisao[p]=0;
+        else if(/agua|água|lava/i.test(nome))colisao[p]=2;
+        else colisao[p]=1;
+      }
+    }else{
+      colisao[p]=(terreno[p]===17||terreno[p]===18||terreno[p]===89)?2:0;
+    }
+    if(camadas.marcadores){
+      const gm=camadas.marcadores[q]&0x1fffffff;
+      if(gm&&marcadores.length<5000){
+        const info=infoGidTiled(sets,gm);
+        marcadores.push({x:dx,y:dy,gid:gm,nome:(info&&info.nome)||""});
+      }
+    }
+  }
+  if(!camadas.colisao)avisos.push("sem camada Colisao: colisão deduzida do terreno (água/lava bloqueiam)");
+  if(foraPaleta)avisos.push(foraPaleta+" blocos de terreno fora da paleta do jogo (código >112) viraram vazio");
+  if(detalheFora)avisos.push(detalheFora+" detalhes fora da paleta do jogo (código >112) foram ignorados");
+  const areasAjustadas=areas.map(a=>({nome:a.nome,tipo:a.tipo,
+    x:Math.max(0,Math.min(1000,a.x+ox)),y:Math.max(0,Math.min(1000,a.y+oy)),
+    largura:a.largura,altura:a.altura})).slice(0,500);
+  return {nome:tmx.name,largura:w,altura:h,origemX:ox,origemY:oy,
+    camadas:nomesCamadas,avisos,terreno,detalhe,colisao,marcadores,
+    areas:areasAjustadas,png,
+    tilesets:sets.map(s=>s.nome+(s.imagem?" ("+s.imagem+")":""))};
+}
+function desenharPreviaTiled(){
+  const cv=$("tiledPrevia");if(!cv||!tiledPrevia)return;
+  const ctx=cv.getContext("2d");const img=ctx.createImageData(500,500);
+  const cores={0:[10,10,16],7:[222,199,145],8:[210,185,125],17:[40,110,200],18:[25,80,170],
+    89:[230,90,30],13:[90,90,100],14:[70,70,85],15:[235,240,245],16:[215,225,235]};
+  for(let y=0;y<500;y++)for(let x=0;x<500;x++){
+    const p=(y*2)*1000+x*2, g=tiledPrevia.terrenoArr[p];
+    let c=cores[g];
+    if(!c){const v=(g*47)%90;c=[60+v,120+((g*31)%70),55+((g*17)%50)];}
+    if(tiledPrevia.colisaoArr[p]===1&&g===0)c=[18,18,26];
+    const i=(y*500+x)*4;img.data[i]=c[0];img.data[i+1]=c[1];img.data[i+2]=c[2];img.data[i+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+}
+function ligarImportarTiled(){
+  const btn=$("tiledImportarBtn"), input=$("tiledArquivos");
+  if(!btn||!input)return;
+  const atual=()=>{const m=(ajustes.mapasTiled||{})[mapaEd.mapa];
+    const ant=(ajustes.mapasTiledAnterior||{})[mapaEd.mapa];
+    $("tiledAtual").innerHTML=m
+      ?"Neste andar já vale o mapa importado <b>"+esc(m.nome)+"</b> ("+m.largura+"x"+m.altura+
+       (m.importadoEm?", "+esc(String(m.importadoEm).slice(0,16).replace("T"," ")):"")+")."
+      :"Neste andar vale o mapa original do jogo.";
+    $("tiledDesfazer").disabled=!ant;
+    $("tiledRestaurar").disabled=!m;};
+  atual();
+  input.addEventListener("change",async()=>{
+    if(!input.files||!input.files.length)return;
+    $("tiledInfo").innerHTML="Lendo o mapa…";
+    try{
+      const r=await lerMapaTiled(input.files);
+      tiledPrevia={andar:mapaEd.mapa,terrenoArr:r.terreno,colisaoArr:r.colisao,
+        mapa:{nome:r.nome,largura:r.largura,altura:r.altura,origemX:r.origemX,origemY:r.origemY,
+          importadoEm:new Date().toISOString(),
+          terreno:rleCodificarMapa(r.terreno),detalhe:rleCodificarMapa(r.detalhe),
+          colisao:rleCodificarMapa(r.colisao),marcadores:r.marcadores,areas:r.areas}};
+      $("tiledPreviaCaixa").hidden=false;
+      desenharPreviaTiled();
+      $("tiledInfo").innerHTML="<b>Prévia de "+esc(r.nome)+"</b> para <b>"+esc(nomeAndarEd(mapaEd.mapa))+
+        "</b>: "+r.largura+"x"+r.altura+" blocos · camadas: "+esc(r.camadas.join(", "))+
+        " · marcadores: "+r.marcadores.length+" · áreas: "+r.areas.length+
+        (r.tilesets.length?"<br>Tilesets: "+esc(r.tilesets.join(", ")):"")+
+        (r.avisos.length?"<br>⚠️ "+r.avisos.map(esc).join("<br>⚠️ "):"")+
+        "<br>Nada foi aplicado ainda — confira a prévia e aperte <b>Publicar mapa importado</b>.";
+      status("<b>Mapa do Tiled lido.</b> Confira a prévia na aba Mapa antes de publicar.");
+    }catch(err){
+      tiledPrevia=null;$("tiledPreviaCaixa").hidden=true;
+      $("tiledInfo").innerHTML="<b>Não consegui importar:</b> "+esc(err.message)+
+        "<br>O mapa atual <b>não foi apagado nem alterado</b>.";
+      status("<b>Importação do Tiled falhou:</b> "+esc(err.message)+" Mapa atual intacto.");
+    }finally{input.value="";}
+  });
+  $("tiledPublicar").addEventListener("click",()=>{
+    if(!tiledPrevia)return;
+    if(!ajustes.mapasTiled)ajustes.mapasTiled={};
+    if(!ajustes.mapasTiledAnterior)ajustes.mapasTiledAnterior={};
+    const andar=tiledPrevia.andar;
+    ajustes.mapasTiledAnterior[andar]=ajustes.mapasTiled[andar]
+      ?clone(ajustes.mapasTiled[andar]):"original";
+    ajustes.mapasTiled[andar]=clone(tiledPrevia.mapa);
+    marcarRascunho();atual();
+    status("<b>Mapa importado pronto para publicar</b> em "+esc(nomeAndarEd(andar))+
+      ". Publicando no servidor…");
+    $("publicar").click();
+  });
+  $("tiledDesfazer").addEventListener("click",()=>{
+    const andar=mapaEd.mapa;
+    const ant=(ajustes.mapasTiledAnterior||{})[andar];
+    if(!ant)return;
+    if(!ajustes.mapasTiled)ajustes.mapasTiled={};
+    const atualMapa=ajustes.mapasTiled[andar]?clone(ajustes.mapasTiled[andar]):"original";
+    if(ant==="original")delete ajustes.mapasTiled[andar];
+    else ajustes.mapasTiled[andar]=clone(ant);
+    ajustes.mapasTiledAnterior[andar]=atualMapa;
+    marcarRascunho();atual();
+    status("<b>Importação desfeita</b> em "+esc(nomeAndarEd(andar))+". Publicando no servidor…");
+    $("publicar").click();
+  });
+  $("tiledRestaurar").addEventListener("click",()=>{
+    const andar=mapaEd.mapa;
+    if(!(ajustes.mapasTiled||{})[andar])return;
+    if(!ajustes.mapasTiledAnterior)ajustes.mapasTiledAnterior={};
+    ajustes.mapasTiledAnterior[andar]=clone(ajustes.mapasTiled[andar]);
+    delete ajustes.mapasTiled[andar];
+    marcarRascunho();atual();
+    status("<b>Mapa original restaurado</b> em "+esc(nomeAndarEd(andar))+". Publicando no servidor…");
+    $("publicar").click();
+  });
+}
+async function carregarAnteriorTiled(){
+  if(!noServidor||!token)return;
+  try{
+    const r=await fetch("/api/admin/mapas-tiled-anterior",{headers:{"X-Admin-Token":token}});
+    if(!r.ok)return;
+    const d=await r.json();
+    if(d&&d.mapasTiledAnterior&&Object.keys(d.mapasTiledAnterior).length){
+      ajustes.mapasTiledAnterior=d.mapasTiledAnterior;
+      if(aba==="mapa")renderMapa();
+    }
+  }catch(e){}
+}
 function renderMapa(){
   $("conteudo").innerHTML=`<section class="painel">
     <h2>🗺️ Mapa — pintar blocos</h2>
     <p class="ajuda"><b>Andar:</b> toque em Superfície ou Subsolo -1 a -4. <b>Mover o mapa:</b> aperte <b>✋ Mover</b> e arraste o quadro (no PC também vale botão direito, botão do meio ou segurar Espaço; no celular, dois dedos arrastam em qualquer modo). <b>Pintar:</b> aperte <b>🖌️ Pintar</b>, escolha o bloco na biblioteca das suas sprites e toque/arraste. Zoom nos botões −/+ ou na rodinha do mouse. X/Y em blocos, 0–999; nascimento da Praia: 295, 800. Camadas: <b>Terreno</b> (chão), <b>Detalhe</b> (árvore/pedra por cima; 0 = apagar detalhe) e <b>Colisão</b> (0 livre, 1 bloqueado, 2 água/lava). Depois aperte <b>Publicar no servidor</b> — quem estiver jogando vê ao vivo; quem abrir depois já entra com o mapa novo. <b>Desfazer</b> volta a última pincelada; apagar uma pintura = pintar de volta o bloco original ou usar “Limpar pinturas deste andar”.</p>
+    <div style="border:2px dashed #7a5c2e;border-radius:8px;padding:10px;margin:10px 0">
+      <b>📥 Importar mapa do Tiled (.tmx)</b>
+      <p class="ajuda" style="margin:6px 0">Desenhe no <b>NotTiled</b> ou <b>Resprite</b> no Android (ou Tiled no PC) e publique sozinho: escolha o andar acima, selecione o arquivo <b>.tmx</b> (pode selecionar junto os <b>.tsx</b> e o <b>PNG</b> do tileset), confira a prévia e aperte <b>Publicar mapa importado</b>. Camadas reconhecidas: <b>Terreno, Detalhes, Colisao, Marcadores</b> e objetos <b>Areas</b>. Tamanho ideal 1000x1000; menor é centralizado e maior é recortado no centro, com aviso na prévia. Arquivo inválido não apaga o mapa atual.</p>
+      <p class="ajuda" id="tiledAtual"></p>
+      <div class="controles">
+        <label class="btnArquivo" for="tiledArquivos" id="tiledImportarBtn">📥 Importar mapa do Tiled (.tmx)</label>
+        <input id="tiledArquivos" type="file" accept=".tmx,.tsx,.png" multiple hidden>
+        <button type="button" id="tiledDesfazer">↩ Desfazer importação</button>
+        <button type="button" id="tiledRestaurar" class="perigo">Restaurar mapa original do andar</button>
+      </div>
+      <div id="tiledPreviaCaixa" hidden>
+        <canvas id="tiledPrevia" width="500" height="500" style="width:min(500px,100%);aspect-ratio:1;border:2px solid #57432a;background:#0d0f0a"></canvas>
+        <div class="controles"><button type="button" id="tiledPublicar" class="primario">💾 Publicar mapa importado</button></div>
+      </div>
+      <p class="ajuda" id="tiledInfo"></p>
+    </div>
     <div class="andarMapa" role="group" aria-label="Andar do mapa">
       ${ANDARES_ED.map(a=>`<button type="button" data-andar="${a[0]}" class="${mapaEd.mapa===a[0]?"ativo":""}">${a[1]}</button>`).join("")}
     </div>
@@ -346,7 +652,7 @@ function renderMapa(){
   const recarregar=()=>{mapaEd.base=null;buscarBaseMapa();};
   const trocarAndar=novo=>{if(mapaEd.mapa===novo)return;mapaEd.mapa=novo;mapaEd.base=null;
     document.querySelectorAll("[data-andar]").forEach(b=>b.classList.toggle("ativo",b.dataset.andar===novo));
-    $("mapaAndar").value=novo;status("Andar: <b>"+nomeAndarEd(novo)+"</b> — pintando neste andar.");recarregar();};
+    $("mapaAndar").value=novo;status("Andar: <b>"+nomeAndarEd(novo)+"</b> — pintando neste andar.");renderMapa();};
   $("mapaAndar").addEventListener("change",e=>trocarAndar(e.target.value));
   document.querySelectorAll("[data-andar]").forEach(b=>b.addEventListener("click",()=>trocarAndar(b.dataset.andar)));
   const definirModo=modo=>{mapaEd.modo=modo;
@@ -357,6 +663,7 @@ function renderMapa(){
   $("mapaModoPintar").addEventListener("click",()=>definirModo("pintar"));
   $("mapaModoMover").addEventListener("click",()=>definirModo("mover"));
   definirModo(mapaEd.modo);
+  ligarImportarTiled();
   const zoomMapa=dir=>{const opcoes=[12,16,22,28,36,44,56];let i=opcoes.indexOf(mapaEd.visiveis);
     if(i<0)i=3;i=Math.max(0,Math.min(opcoes.length-1,i+dir));mapaEd.visiveis=opcoes[i];
     if([16,28,44].includes(mapaEd.visiveis))$("mapaZoom").value=String(mapaEd.visiveis);recarregar();};
@@ -1680,6 +1987,7 @@ $("salvarToken").addEventListener("click",()=>{
   sessionStorage.setItem("editor-jogo-token",token);sessionStorage.setItem("reinos-admin",token);
   status(token?"<b>Token guardado nesta aba.</b> Agora aperte <b>Publicar no servidor</b>.":"Token vazio.");
   carregarBibliotecaDoServidor();
+  carregarAnteriorTiled();
 });
 
 /* ---------- abertura ---------- */
@@ -1739,6 +2047,7 @@ async function carregarCatalogoDoServidor(){
   selChefe=(ajustes.chefes[0]||{}).monstroId||"";
   render();
   carregarBibliotecaDoServidor();
+  carregarAnteriorTiled();
   const resumo=`${catalogo().itens.length} itens, ${catalogo().monstros.length} monstros, ${ajustes.spawns.length} spawns e ${ajustes.chefes.length} chefes`;
   status(noServidor
     ?(ajustesServidor?`<b>Pronto para editar</b> — alterações publicadas no servidor carregadas (${resumo}). Edite nas abas e aperte <b>Publicar no servidor</b>; depois recarregue o jogo.`
