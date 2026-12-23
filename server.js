@@ -32,6 +32,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { criarSistemaMonstros } = require('./monstros.js');
 
 const PORT = Number(process.env.PORT) || 8787;
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || crypto.randomBytes(18).toString('hex');
@@ -526,6 +527,15 @@ function broadcast(obj, exceptId) {
   }
 }
 
+// Monstros compartilhados: o servidor é o dono dos spawns/IA/combate;
+// todos os jogadores veem os mesmos monstros (ver monstros.js).
+const sistemaMonstros = criarSistemaMonstros({
+  players, sendJson,
+  getConfig: () => configPublicada,
+  log,
+  jogoHtml: path.join(__dirname, 'jogo.html'),
+});
+
 function closeConnection(conn, code = 1000, reason = '') {
   if (conn.closed) return;
   conn.closed = true;
@@ -690,8 +700,10 @@ function onTextMessage(conn, text) {
       devAllowed: devAllowed(conn.name, conn.usuario),
       admin: ehDono(conn.usuario),
       config: configParaJogo(),
+      monstrosCompartilhados: sistemaMonstros.ativo,
       players: [...players.values()].map(publicPlayer),
     });
+    sistemaMonstros.enviarSnapshot(conn);
     broadcast({ type: 'player_join', player: publicPlayer(conn) }, conn.id);
     log(`entrou: ${conn.name} (${CLASSES[conn.class]} Lv.${conn.level}) em ${conn.area} (${players.size} online)`);
     return;
@@ -703,9 +715,11 @@ function onTextMessage(conn, text) {
     // O estado é sempre atualizado (para a posição final nunca ficar velha);
     // a retransmissão é agrupada por scheduleUpdateBroadcast (máx. 10/s),
     // e o limite geral de mensagens/segundo segura floods.
+    const andarAntes = conn.floor;
     conn.x = clampNumber(msg.x, LIMITS.coordMin, LIMITS.coordMax, conn.x);
     conn.y = clampNumber(msg.y, LIMITS.coordMin, LIMITS.coordMax, conn.y);
     conn.floor = Math.round(clampNumber(msg.floor, LIMITS.floorMin, LIMITS.floorMax, conn.floor));
+    if (conn.floor !== andarAntes) sistemaMonstros.enviarSnapshot(conn);
     const area = sanitizeText(msg.area, LIMITS.areaMax);
     if (area) conn.area = area;
     if (msg.dir !== undefined) conn.dir = clampNumber(msg.dir, -7, 7, conn.dir);
@@ -742,6 +756,14 @@ function onTextMessage(conn, text) {
     return;
   }
 
+  if (msg.type === 'monstro_dano') { // golpe num monstro do servidor
+    sistemaMonstros.receberDano(conn, msg);
+    return;
+  }
+  if (msg.type === 'monstros_pedir') { // cliente trocou de mapa/andar
+    sistemaMonstros.enviarSnapshot(conn);
+    return;
+  }
   if (msg.type === 'chat') {
     const chatText = sanitizeText(msg.text, LIMITS.chatMax);
     if (!chatText) return;
@@ -1157,6 +1179,7 @@ const server = http.createServer(async (req, res) => {
     configPublicada = cfg;
     if (!salvarConfig())
       return sendHttpJson(res, 500, { erro: 'não consegui gravar dados-editados.json no servidor' });
+    sistemaMonstros.reconstruir('config do editor publicada');
     broadcast({ type: 'config', config: configParaJogo() });
     registrarHistorico('config-publicada', Object.keys(cfg.ajustes.mapa ? { mapa: 1 } : {}).length ? (cfg.ajustes.mapa.length + ' blocos de mapa, ' + Object.keys(cfg.ajustes.sprites).length + ' sprites') : '');
     log('editor: configuração publicada (' +
@@ -1170,6 +1193,7 @@ const server = http.createServer(async (req, res) => {
     if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
     configPublicada = null;
     salvarConfig();
+    sistemaMonstros.reconstruir('config do editor removida');
     broadcast({ type: 'config', config: null });
     log('editor: padrões restaurados');
     return sendHttpJson(res, 200, { ok: true });
@@ -1187,8 +1211,10 @@ const server = http.createServer(async (req, res) => {
   if (path === '/api/players' && req.method === 'GET') {
     if (!isAdmin(req, url)) return sendHttpJson(res, 401, { erro: 'token do painel inválido' });
     const now = Date.now();
+    const monstrosServidor = sistemaMonstros.listaPainel();
     return sendHttpJson(res, 200, {
       online: players.size,
+      monstrosServidor,
       players: [...players.values()].map((p) => ({
         ...publicPlayer(p),
         className: CLASSES[p.class],
@@ -1196,7 +1222,7 @@ const server = http.createServer(async (req, res) => {
         activity: p.moving ? 'Andando em ' + p.area : 'Em ' + p.area,
         coins: p.admin.coins, mana: p.admin.mana, maxMana: p.admin.maxMana,
         equipment: p.admin.equipment, inventory: p.admin.inventory,
-        monstros: p.admin.monstros || [],
+        monstros: monstrosServidor.filter((m) => m.andar === p.floor),
         lastSeen: p.lastSeen,
         onlineSeconds: Math.floor((now - p.onlineSince) / 1000),
       })),
@@ -1228,6 +1254,8 @@ const server = http.createServer(async (req, res) => {
       playersOnline: players.size,
       maxPlayers: MAX_PLAYERS,
       banco: dbPronto ? 'postgres' : 'arquivo',
+      monstrosCompartilhados: sistemaMonstros.ativo,
+      monstrosVivos: sistemaMonstros.vivos(),
       uptimeSeconds: Math.floor((Date.now() - STARTED_AT) / 1000),
     });
   }
@@ -1379,6 +1407,7 @@ const server = http.createServer(async (req, res) => {
     salvarConfig();
     registrarHistorico('backup-importado', Object.keys(dados.contas).length + ' contas');
     salvarDados();
+    sistemaMonstros.reconstruir('backup importado');
     broadcast({ type: 'config', config: configParaJogo() });
     return sendHttpJson(res, 200, { ok: true, contas: Object.keys(dados.contas).length });
   }
@@ -1518,10 +1547,11 @@ process.on('SIGTERM', () => {
 
 // Carrega o banco (se houver) antes de aceitar jogadores, para ninguém
 // entrar com dados velhos enquanto a leitura não termina.
-iniciarBanco().finally(() => server.listen(PORT, '0.0.0.0', () => {
+iniciarBanco().finally(() => { sistemaMonstros.iniciar(); server.listen(PORT, '0.0.0.0', () => {
   console.log(`Reinos de Brisa — online básico na porta ${PORT}`);
   console.log(`Jogo:   http://localhost:${PORT}/  (abra no navegador para jogar)`);
   console.log(`Painel: http://localhost:${PORT}/painel`);
   console.log(`Editor: http://localhost:${PORT}/editor  (mapa, monstros, itens, sprites, drops, preços, spawns e chefes — mesmo token do painel)`);
   if (!process.env.ADMIN_TOKEN) console.log(`Token do painel (guarde, não compartilhe): ${ADMIN_TOKEN}`);
-}));
+  });
+});

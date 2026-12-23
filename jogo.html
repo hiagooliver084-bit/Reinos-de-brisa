@@ -7001,9 +7001,19 @@ function limitarMonstroNaZona(m){
   if(!blocked(nx,ny,m.r)){m.x=nx;m.y=ny;}
   else{m.x=m.casaX;m.y=m.casaY;}
 }
+function monstrosCompartilhadosAtivos(){
+  return typeof online!=="undefined"&&online.monstrosServidor&&
+    typeof onlineConectado==="function"&&onlineConectado();
+}
 function povoarMundo(){
   geracaoPovoamento++;
   monsters=[];projectiles=[];drops=[];particles=[];floaters=[];
+  /* online: os monstros são do servidor (iguais para todos);
+     aqui só limpa e pede o estado do andar atual */
+  if(monstrosCompartilhadosAtivos()){
+    onlineEnviar({type:"monstros_pedir"});
+    return;
+  }
   /* spawns e chefes vêm da configuração do editor (ou dos padrões) */
   zonasSpawnEditor(mapaAtual).concat(zonasChefeEditor(mapaAtual))
     .forEach(function(z){
@@ -7311,6 +7321,18 @@ function habilidade(){
   atualizarHUD();
 }
 function ferirMonstro(m,danoBase,ang,fonte){
+  if(m.serverId&&monstrosCompartilhadosAtivos()){
+    if(monstroDeZonaBloqueada(m)){
+      floater(m.x,m.y-m.r-10,"🔒 zona bloqueada","#ffb0a3",15);
+      avisarZonaBloqueada(zonaDoMonstro(m));
+      return;
+    }
+    m.flash=0.14; m.aggro=true;
+    onlineEnviar({type:"monstro_dano",id:m.serverId,dano:danoBase,ang:ang,
+      fonte:fonte==="especial"?"especial":"normal"});
+    if(fonte==="normal")ganharSkillXp(maestriaDaClasse(),3+Math.floor(m.nivel/12));
+    return;
+  }
   if(monstroDeZonaBloqueada(m)){
     floater(m.x,m.y-m.r-10,"🔒 zona bloqueada","#ffb0a3",15);
     avisarZonaBloqueada(zonaDoMonstro(m));
@@ -7327,16 +7349,16 @@ function ferirMonstro(m,danoBase,ang,fonte){
   if(fonte==="normal") ganharSkillXp(maestriaDaClasse(),3+Math.floor(m.nivel/12)); // caçar treina a maestria
   if(m.hp<=0) matarMonstro(m);
 }
-function matarMonstro(m){
+function matarMonstro(m,opcoesMat){ opcoesMat=opcoesMat||{};
   var idx=monsters.indexOf(m); if(idx>=0) monsters.splice(idx,1);
   if(alvo===m){alvo=null;habilidadePendente=false;limparMovimento();
     logMsg("🎯 Alvo derrotado: "+MONSTROS[m.tipo].nome+"! Toque em outro monstro para atacar.","verde");}
   var def=MONSTROS[m.tipo];
-  player.kills++;
-  registrarKillMissao(m);
+  if(!opcoesMat.semKills)player.kills++;
+  if(!opcoesMat.semMissao)registrarKillMissao(m);
   burst(m.x,m.y,def.cor,def.chefe?60:22,def.chefe?260:180); beep(180,0.18,"triangle",0.06);
-  ganharXP(m.xp);
-  floater(m.x,m.y-34,"+"+m.xp+" XP","#c9a7ff",15);
+  if(!opcoesMat.semXp){ganharXP(m.xp);
+  floater(m.x,m.y-34,"+"+m.xp+" XP","#c9a7ff",15);}
   // drops: moedas sempre; poção, equipamento e (raro) bolsa por chance.
   // Quanto maior o level do monstro, mais chance e item melhor.
   drops.push({x:m.x+rand(-16,16),y:m.y+rand(-10,14),tipo:"moedas",valor:irand(m.ouro[0],m.ouro[1]),t:0});
@@ -7392,7 +7414,7 @@ function matarMonstro(m){
     logMsg("👑 Você derrotou o "+def.nome+" Lv."+m.nivel+"!"+(m.sumonado?"":" Ele volta em alguns minutos."),"verde");
     beep(880,0.4,"triangle",0.08);
   }
-  if(!m.sumonado){
+  if(!m.sumonado&&!opcoesMat.semRespawn){
     var mapaDoMonstro=m.mapa, geracao=geracaoPovoamento;
     var esperaRespawn=(m.respawnSeg!=null?m.respawnSeg:
       (def.chefe?(def.respawnSeg||180):9))*1000;
@@ -9247,6 +9269,17 @@ function atualizar(dt){
   monstrosPerto.length=0;
   for(var mi2=0;mi2<monsters.length;mi2++){
     var m=monsters[mi2];
+    if(m.serverId&&monstrosCompartilhadosAtivos()){
+      /* posição/vida vêm do servidor: só desliza até lá */
+      var sdx2=m.sx-m.x, sdy2=m.sy-m.y, sd22=sdx2*sdx2+sdy2*sdy2;
+      if(sd22>900*900){m.x=m.sx;m.y=m.sy;}
+      else if(sd22>0.25){var kk=Math.min(1,dt*8);m.x+=sdx2*kk;m.y+=sdy2*kk;
+        m.walkT+=dt*(MONSTROS[m.tipo]&&MONSTROS[m.tipo].rapido?13:8);
+        if(sd22>36)m.dir=Math.atan2(sdy2,sdx2);}
+      m.flash=Math.max(0,m.flash-dt);
+      m.lunge=Math.max(0,(m.lunge||0)-dt);
+      continue;
+    }
     var mdx=m.x-player.x, mdy=m.y-player.y, md2=mdx*mdx+mdy*mdy;
     if(md2>1500*1500&&m!==alvo){m.aggro=false;continue;}
     var dtM=dt;
@@ -14728,7 +14761,8 @@ var online={
   pingTimer:null, timeoutTimer:null, conectadoDesde:0,
   ultimoEnvio:0, ultimoEnviado:null, naoLidas:0,
   urlAtual:"", desconectouManual:false,
-  chat:[], ecosPendentes:[], renderTimer:0, mapaTimer:0
+  chat:[], ecosPendentes:[], renderTimer:0, mapaTimer:0,
+  monstrosServidor:false /* servidor é dono dos monstros (welcome) */
 };
 function onlineAndar(){return andarDoMapa(mapaAtual);}
 function nomeAndar(andar){
@@ -15125,7 +15159,8 @@ function onlineDadosPainel(){
   });
   /* monstros do andar atual (simulação local deste jogador): só para
      o mapa ao vivo do painel do dono, no mesmo campo "admin" */
-  var mons=(typeof monsters!=="undefined"?monsters:[]).slice(0,250).map(function(m){
+  var mons=(monstrosCompartilhadosAtivos()?[]:
+    (typeof monsters!=="undefined"?monsters:[])).slice(0,250).map(function(m){
     return {tipo:m.tipo,nivel:m.nivel,
       x:coordUnidade(m.x),y:coordUnidade(m.y),
       hp:Math.round(m.hp),maxHp:Math.round(m.hpMax),
@@ -15263,6 +15298,8 @@ function conectarOnline(manual){
     if(online.pingTimer){clearInterval(online.pingTimer);online.pingTimer=null;}
     if(online.timeoutTimer){clearTimeout(online.timeoutTimer);online.timeoutTimer=null;}
     online.ws=null; online.id=null; online.jogadores={}; online.selecionado=null;
+    if(online.monstrosServidor){online.monstrosServidor=false;
+      if(running&&player)povoarMundo();}
     if(online.querConectar){
       if(!online.erro)online.erro="A conexão com o servidor caiu.";
       logMsg("🌐 "+online.erro+" Tentando reconectar sozinho — Desconectar no painel Online para parar.","vermelho");
@@ -15280,6 +15317,8 @@ function desconectarOnline(){
   onlineLimparTimers();
   if(online.ws){try{online.ws.close();}catch(e){} online.ws=null;}
   online.id=null; online.jogadores={}; online.selecionado=null;
+  if(online.monstrosServidor){online.monstrosServidor=false;
+    if(running&&player)povoarMundo();}
   online.status="desconectado"; online.erro=""; online.tentativas=0;
   logMsg("🌐 Você desconectou do servidor. Aperte Conectar no painel Online para voltar.","azul");
   onlineRender();
@@ -15644,6 +15683,59 @@ function contaSair(){
   }else atualizarEtapaInicio();
   contaStatus("Você saiu da conta. Entre ou crie uma conta para jogar — seu personagem continua salvo no servidor.");
 }
+/* ---------- monstros compartilhados (servidor é o dono) ----------
+   Online, os monstros vêm do servidor: mesmos para todos, com a
+   mesma posição e vida. Offline/desconectado, volta a simulação
+   local de sempre (povoarMundo). */
+function monstroDoServidor(bruto){
+  if(!bruto||typeof bruto!=="object"||!MONSTROS[bruto.tipo])return null;
+  var def=MONSTROS[bruto.tipo];
+  var x=Number(bruto.x)||0, y=Number(bruto.y)||0;
+  var hpMax=Math.max(1,Math.round(Number(bruto.hpMax)||1));
+  var st=statsMonstro(def,Math.max(1,Math.round(Number(bruto.nivel)||1)));
+  return { serverId:String(bruto.id), tipo:bruto.tipo,
+    nivel:Math.max(1,Math.round(Number(bruto.nivel)||1)),
+    mapa:bruto.mapa||mapaAtual, x:x, y:y, sx:x, sy:y, casaX:x, casaY:y,
+    zona:{area:bruto.area||bruto.mapa||mapaAtual,
+      x:[x-900,x+900],y:[y-900,y+900]},
+    limite:{x1:x-900,y1:y-900,x2:x+900,y2:y+900,area:bruto.area||null},
+    r:def.raio, semDanoT:99, regenAcum:0, respawnSeg:9,
+    hp:clamp(Math.round(Number(bruto.hp)||hpMax),0,hpMax), hpMax:hpMax,
+    dano:st.dano, xp:st.xp, ouro:st.ouro,
+    dir:Number(bruto.dir)||0, tx:x, ty:y, wt:0,
+    atkTimer:0.5, flash:0, walkT:Math.random()*6, aggro:!!bruto.aggro };
+}
+function aplicarSnapshotMonstros(msg){
+  if(!online.monstrosServidor||!Array.isArray(msg.monstros))return;
+  if(Math.round(Number(msg.andar))!==onlineAndar())return;
+  var vistos={}, novos=[];
+  msg.monstros.slice(0,220).forEach(function(bruto){
+    if(Array.isArray(bruto))bruto={id:bruto[0],tipo:bruto[1],nivel:bruto[2],
+      x:bruto[3],y:bruto[4],hp:bruto[5],hpMax:bruto[6],dir:bruto[7],
+      aggro:!!bruto[8],area:bruto[9],chefe:!!bruto[10],mapa:mapaAtual};
+    var atual=null;
+    for(var i=0;i<monsters.length;i++)
+      if(monsters[i].serverId===String(bruto.id)){atual=monsters[i];break;}
+    if(atual){
+      atual.sx=Number(bruto.x)||atual.sx; atual.sy=Number(bruto.y)||atual.sy;
+      atual.hp=clamp(Math.round(Number(bruto.hp)||0),0,atual.hpMax);
+      atual.hpMax=Math.max(1,Math.round(Number(bruto.hpMax)||atual.hpMax));
+      atual.aggro=!!bruto.aggro;
+      if(Math.hypot(atual.sx-atual.x,atual.sy-atual.y)>900){
+        atual.x=atual.sx; atual.y=atual.sy;}
+      vistos[atual.serverId]=atual; novos.push(atual);
+    }else{
+      var m=monstroDoServidor(bruto);
+      if(m){vistos[m.serverId]=m; novos.push(m);}
+    }
+  });
+  /* mantém sumonados locais do Desenvolvedor; o resto é do servidor */
+  monsters.forEach(function(m){
+    if(!m.serverId)novos.push(m);
+    else if(!vistos[m.serverId]&&alvo===m){alvo=null;habilidadePendente=false;}
+  });
+  monsters=novos;
+}
 function onlineReceber(texto){
   var msg;
   try{msg=JSON.parse(String(texto));}catch(e){return;}
@@ -15654,6 +15746,13 @@ function onlineReceber(texto){
     ADM_SERVIDOR.welcome(msg);
     contaRender(); atualizarHUD();
     online.jogadores={}; online.selecionado=null;
+    online.monstrosServidor=msg.monstrosCompartilhados===true;
+    if(online.monstrosServidor){
+      /* monstros locais saem; os do servidor chegam no snapshot */
+      monsters=monsters.filter(function(m){return !m.serverId&&m.sumonado;});
+      if(alvo&&!alvo.sumonado)alvo=null;
+      onlineEnviar({type:"monstros_pedir"});
+    }
     if(Array.isArray(msg.players))
       msg.players.slice(0,ONLINE_MAX_JOGADORES).forEach(function(p){onlineUpsert(p,false);});
     if(msg.config)aplicarConfigEditor(msg.config,"online",{avisar:true});
@@ -15698,6 +15797,71 @@ function onlineReceber(texto){
       online.naoLidas++;
       onlineAtualizarBotao();
       logMsg("💬 "+de+": "+(txt.length>110?txt.slice(0,110)+"…":txt),"azul");
+    }
+  }else if(msg.type==="monstros"){
+    aplicarSnapshotMonstros(msg);
+  }else if(msg.type==="monstro_nasceu"){
+    if(msg.monstro&&Math.round(Number(msg.monstro.andar))===onlineAndar()){
+      var nasceu=monstroDoServidor(msg.monstro);
+      if(nasceu&&!monsters.some(function(m){return m.serverId===nasceu.serverId;}))
+        monsters.push(nasceu);
+    }
+  }else if(msg.type==="monstro_dano"){
+    var md=null;
+    for(var di=0;di<monsters.length;di++)
+      if(monsters[di].serverId===String(msg.id)){md=monsters[di];break;}
+    if(md){
+      md.hp=clamp(Math.round(Number(msg.hp)||0),0,md.hpMax);
+      md.hpMax=Math.max(1,Math.round(Number(msg.hpMax)||md.hpMax));
+      md.sx=Number(msg.x)||md.sx; md.sy=Number(msg.y)||md.sy;
+      md.flash=0.14; md.aggro=true;
+      floater(md.x+rand(-8,8),md.y-md.r-8,(msg.crit?"💥 ":"")+Math.round(Number(msg.dano)||0),
+        msg.crit?"#ffd23e":"#ffffff",msg.crit?21:16);
+      burst(md.x,md.y-6,MONSTROS[md.tipo].cor,6,110);
+      if(String(msg.atacanteId)===String(online.id))beep(msg.crit?980:640,0.05,"square",0.03);
+    }
+  }else if(msg.type==="monstro_morreu"){
+    var morto=null;
+    monsters=monsters.filter(function(m){
+      if(m.serverId===String(msg.id)){morto=m;return false;}
+      return true;
+    });
+    if(morto){
+      if(alvo===morto){alvo=null;habilidadePendente=false;limparMovimento();}
+      burst(morto.x,morto.y,MONSTROS[morto.tipo].cor,
+        MONSTROS[morto.tipo].chefe?60:22,MONSTROS[morto.tipo].chefe?260:180);
+    }
+  }else if(msg.type==="monstro_recompensa"){
+    /* XP proporcional ao dano; missão conta para quem participou;
+       drop cai uma vez só, para quem o servidor escolheu */
+    var fake={tipo:msg.tipo,nivel:Math.round(Number(msg.nivel)||1),
+      mapa:msg.mapa||mapaAtual,zona:{area:msg.area||msg.mapa},
+      x:Number(msg.x)||player.x,y:Number(msg.y)||player.y,
+      xp:Math.round(Number(msg.xp)||0),ouro:msg.ouro||[1,2],sumonado:false};
+    if(msg.matador)player.kills++;
+    registrarKillMissao(fake);
+    ganharXP(fake.xp);
+    floater(fake.x,fake.y-34,"+"+fake.xp+" XP","#c9a7ff",15);
+    if(msg.drop&&MONSTROS[msg.tipo]){
+      var stDrop=statsMonstro(MONSTROS[msg.tipo],fake.nivel);
+      fake.hp=0; fake.hpMax=stDrop.hp; fake.dano=stDrop.dano;
+      fake.r=MONSTROS[msg.tipo].raio; fake.respawnSeg=9;
+      matarMonstro(fake,{semXp:true,semMissao:true,semKills:true,semRespawn:true});
+    }
+    atualizarHUD(); salvar();
+  }else if(msg.type==="monstro_ataque"){
+    if(player&&player.hp>0&&running){
+      var angAtk=Number(msg.ang)||0;
+      if(msg.projetil){
+        var velAtk=385;
+        projectiles.push({x:Number(msg.x)||player.x,y:(Number(msg.y)||player.y)-14,
+          vx:Math.cos(angAtk)*velAtk,vy:Math.sin(angAtk)*velAtk,t:0,ttl:1.4,
+          dano:Math.round(Number(msg.dano)||1),tipo:"magiaInimiga",r:9,
+          doJogador:false,veneno:Math.round(Number(msg.veneno)||0)});
+      }else{
+        ferirJogador(Math.round(Number(msg.dano)||1),angAtk,
+          Math.round(Number(msg.veneno)||0));
+      }
     }
   }else if(msg.type==="config"){
     if(msg.config)aplicarConfigEditor(msg.config,"online",{avisar:true});

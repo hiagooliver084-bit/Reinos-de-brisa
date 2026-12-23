@@ -77,7 +77,7 @@ ul.compacto{margin:6px 0;padding-left:18px;line-height:1.55}
 <button id="visaoMonstros" class="ativo">👹 Monstros ao vivo</button>
 <span class="muted pequeno">Arraste para mover · rodinha dá zoom · clique num jogador para ver inventário e posição</span></div>
 <div class="mapaWrap"><canvas id="mapaVisao" width="1200" height="1000"></canvas></div>
-<div class="muted pequeno" style="margin-top:6px">🔵 jogador online · 🔴 monstro · 🟣 chefe. Os monstros são os da simulação de cada jogador online naquele andar (cada aparelho simula os seus); sem ninguém online naquele andar, nenhum monstro aparece.</div>
+<div class="muted pequeno" style="margin-top:6px">🔵 jogador online · 🔴 monstro · 🟣 chefe. Os monstros são os do servidor, os mesmos para todos os jogadores online naquele andar.</div>
 <div id="visaoInfo"></div>
 <div id="visaoDetail"></div>
 </section>
@@ -162,7 +162,7 @@ ul.compacto{margin:6px 0;padding-left:18px;line-height:1.55}
 <script>
 var $=function(id){return document.getElementById(id);};
 var token=sessionStorage.getItem('reinos-admin')||'';
-var players=[], selected=null, catalogo=null, abaAtual='visao';
+var players=[], selected=null, catalogo=null, abaAtual='visao'; var monstrosServidor=[];
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 var cor=function(c){return {Guerreiro:'#b45309',Arqueiro:'#15803d',Mago:'#6d28d9'}[c]||'#334155';};
@@ -463,12 +463,14 @@ function renderVisao(){
   var porAndar={0:0,"-1":0,"-2":0,"-3":0,"-4":0}, monstrosVivos=0;
   players.forEach(function(p){
     if(porAndar[p.floor]!=null)porAndar[p.floor]++;
-    monstrosVivos+=(p.monstros||[]).length;
   });
+  monstrosVivos=(monstrosServidor&&monstrosServidor.length)?
+    monstrosServidor.length:
+    players.reduce(function(s,p){return s+(p.monstros||[]).length;},0);
   var stats=[
     [players.length,'jogador(es) online'],
     [[0,-1,-2,-3,-4].map(function(a){return (a===0?'Superfície':'Subsolo '+a)+': '+porAndar[a];}).join(' · '),'por andar'],
-    [monstrosVivos,'monstros ao vivo (simulação dos online)']
+    [monstrosVivos,'monstros ao vivo no servidor (mesmos para todos)']
   ];
   if(catalogo){
     var areas=catalogo.mapas.reduce(function(s,m){return s+m.areas.length;},0);
@@ -656,7 +658,7 @@ ligarMapa(mapasEstado.visao,function(p,mx,my,estado){
       +'<b>'+esc(def?def.nome:melhor.tipo)+'</b> Lv.'+melhor.nivel
       +' · ❤️ '+num(melhor.hp)+'/'+num(melhor.maxHp)
       +' · X '+melhor.x+' · Y '+melhor.y
-      +' <span class="muted">(simulação de '+esc(dono.name)+')</span></div>';
+      +' <span class="muted">(monstro do servidor, igual para todos)</span></div>';
   }
 });
 ligarMapa(mapasEstado.mapas,function(p){
@@ -674,7 +676,7 @@ $('filtroMonstro').onchange=renderMonstros;
 function refresh(){
   if(!token)return;
   api('/api/players').then(function(d){
-    players=d.players;
+    players=d.players; monstrosServidor=d.monstrosServidor||[];
     $('msg').textContent='';
     $('app').classList.remove('oculto');
     $('online').textContent='● '+players.length+' online';
