@@ -404,48 +404,101 @@ function infoGidTiled(sets,gid){
 async function expandirZipTiled(arquivo){
   // Resprite no Android exporta o mapa Tiled como ZIP (.tmx+.tsx+PNG).
   // Extrai em memória (stored/deflate), sem enviar nada ao servidor.
+  // Robusto: se o índice final (EOCD) não aparecer na leitura do celular,
+  // lê pelos cabeçalhos locais de cada arquivo dentro do ZIP.
   if(arquivo.size>60*1024*1024)throw new Error("ZIP maior que 60 MB; exporte um pedaço menor");
-  const buf=new Uint8Array(await arquivo.arrayBuffer());
+  let buf=new Uint8Array(await arquivo.arrayBuffer());
+  if(buf.length!==arquivo.size&&typeof FileReader!=="undefined"){
+    // Leitura curta no Android: tenta de novo pelo FileReader.
+    buf=new Uint8Array(await new Promise((res,rej)=>{
+      const fr=new FileReader();
+      fr.onload=()=>res(fr.result);fr.onerror=()=>rej(fr.error);
+      fr.readAsArrayBuffer(arquivo);}));
+  }
   const dv=new DataView(buf.buffer,buf.byteOffset,buf.byteLength);
-  let eocd=-1;
-  for(let i=buf.length-22;i>=Math.max(0,buf.length-65557);i--)
-    if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}
-  if(eocd<0)throw new Error(arquivo.name+" não é um ZIP válido");
-  const total=dv.getUint16(eocd+10,true);
-  let pos=dv.getUint32(eocd+16,true);
-  if(total>300)throw new Error("ZIP com arquivos demais ("+total+")");
   const dec=new TextDecoder("utf-8");
+  const entradas=[]; // {caminho,metodo,comp,real,ini}
+  let eocd=-1;
+  for(let i=buf.length-22;i>=Math.max(0,buf.length-65557);i--){
+    if(dv.getUint32(i,true)!==0x06054b50)continue;
+    if(i+22+dv.getUint16(i+20,true)===buf.length){eocd=i;break;}
+    if(eocd<0)eocd=i;
+  }
+  if(eocd>=0){
+    const total=dv.getUint16(eocd+10,true);
+    let pos=dv.getUint32(eocd+16,true);
+    if(total<=300&&pos+46<=buf.length&&dv.getUint32(pos,true)===0x02014b50){
+      for(let n=0;n<total;n++){
+        if(pos+46>buf.length||dv.getUint32(pos,true)!==0x02014b50)break;
+        const metodo=dv.getUint16(pos+10,true);
+        const comp=dv.getUint32(pos+20,true), real=dv.getUint32(pos+24,true);
+        const nlen=dv.getUint16(pos+28,true), elen=dv.getUint16(pos+30,true),
+              clen=dv.getUint16(pos+32,true), off=dv.getUint32(pos+42,true);
+        const caminho=dec.decode(buf.subarray(pos+46,pos+46+nlen)).replace(/\\/g,"/");
+        pos+=46+nlen+elen+clen;
+        if(off+30>buf.length||dv.getUint32(off,true)!==0x04034b50)continue;
+        const ln=dv.getUint16(off+26,true), le=dv.getUint16(off+28,true);
+        entradas.push({caminho,metodo,comp,real,ini:off+30+ln+le});
+      }
+    }
+  }
+  if(!entradas.length){
+    // Sem índice utilizável: varre os cabeçalhos locais (PK\x03\x04).
+    let pos=0;
+    while(pos+30<=buf.length){
+      if(dv.getUint32(pos,true)!==0x04034b50){
+        const prox=buf.indexOf(0x50,pos+1); // procura próximo "P"
+        if(prox<0)break; pos=prox; continue;
+      }
+      const flag=dv.getUint16(pos+6,true), metodo=dv.getUint16(pos+8,true);
+      let comp=dv.getUint32(pos+18,true), real=dv.getUint32(pos+22,true);
+      const nlen=dv.getUint16(pos+26,true), elen=dv.getUint16(pos+28,true);
+      const caminho=dec.decode(buf.subarray(pos+30,pos+30+nlen)).replace(/\\/g,"/");
+      const ini=pos+30+nlen+elen;
+      if(!comp&&(flag&8)){
+        // Data descriptor: tamanho só no fim; acha a próxima assinatura.
+        let fimDados=-1;
+        for(let i=ini;i+4<=buf.length;i++){
+          const sig=dv.getUint32(i,true);
+          if(sig===0x04034b50||sig===0x02014b50||sig===0x08074b50){fimDados=i;break;}
+        }
+        if(fimDados<0)break;
+        comp=fimDados-ini; real=0;
+        entradas.push({caminho,metodo,comp,real,ini});
+        pos=fimDados;
+        if(dv.getUint32(pos,true)===0x08074b50)pos+=16;
+        continue;
+      }
+      entradas.push({caminho,metodo,comp,real,ini});
+      pos=ini+comp;
+      if(flag&8){ // pula data descriptor (com ou sem assinatura)
+        if(pos+4<=buf.length&&dv.getUint32(pos,true)===0x08074b50)pos+=16;else pos+=12;
+      }
+      if(entradas.length>300)break;
+    }
+  }
+  if(!entradas.length)
+    throw new Error(arquivo.name+" não é um ZIP válido (li "+buf.length+" de "+arquivo.size+" bytes)");
   const saida=[];let soma=0;
-  for(let n=0;n<total;n++){
-    if(pos+46>buf.length||dv.getUint32(pos,true)!==0x02014b50)
-      throw new Error("ZIP corrompido (índice inválido)");
-    const metodo=dv.getUint16(pos+10,true);
-    const comp=dv.getUint32(pos+20,true), real=dv.getUint32(pos+24,true);
-    const nlen=dv.getUint16(pos+28,true), elen=dv.getUint16(pos+30,true),
-          clen=dv.getUint16(pos+32,true), off=dv.getUint32(pos+42,true);
-    const caminho=dec.decode(buf.subarray(pos+46,pos+46+nlen)).replace(/\\/g,"/");
-    pos+=46+nlen+elen+clen;
+  for(const e of entradas){
+    const caminho=e.caminho;
     if(caminho.endsWith("/")||caminho.startsWith("__MACOSX/"))continue;
     if(!/\.(tmx|tsx|png|jpe?g)$/i.test(caminho))continue;
-    soma+=real;
+    soma+=e.real||e.comp;
     if(soma>120*1024*1024)throw new Error("conteúdo do ZIP maior que 120 MB descompactado");
-    if(off+30>buf.length||dv.getUint32(off,true)!==0x04034b50)
-      throw new Error("ZIP corrompido (arquivo "+caminho+")");
-    const ln=dv.getUint16(off+26,true), le=dv.getUint16(off+28,true);
-    const ini=off+30+ln+le;
-    const dados=buf.subarray(ini,ini+comp);
-    if(dados.length<comp)throw new Error("ZIP truncado ("+caminho+")");
+    const dados=buf.subarray(e.ini,e.ini+e.comp);
+    if(dados.length<e.comp)throw new Error("ZIP truncado ("+caminho+")");
     let bytes;
-    if(metodo===0)bytes=dados.slice();
-    else if(metodo===8){
+    if(e.metodo===0)bytes=dados.slice();
+    else if(e.metodo===8){
       if(typeof DecompressionStream==="undefined")
         throw new Error("este navegador não abre ZIP; extraia o .tmx e selecione ele");
       try{
         const fluxo=new Blob([dados]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
         bytes=new Uint8Array(await new Response(fluxo).arrayBuffer());
-      }catch(e){throw new Error("não consegui descompactar "+caminho+" do ZIP");}
+      }catch(err){throw new Error("não consegui descompactar "+caminho+" do ZIP");}
     }else throw new Error("compressão do ZIP não suportada ("+caminho+")");
-    if(real&&bytes.length!==real)throw new Error("ZIP corrompido ("+caminho+" com tamanho errado)");
+    if(e.real&&bytes.length!==e.real)throw new Error("ZIP corrompido ("+caminho+" com tamanho errado)");
     const nome=caminho.split("/").pop();
     saida.push({name:nome,caminho,doZip:arquivo.name,
       text:async()=>dec.decode(bytes),arrayBuffer:async()=>bytes.buffer});
